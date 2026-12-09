@@ -119,6 +119,41 @@ export interface EvidenceRecord {
   observation_count: number;
 }
 
+export type OriginalIntegrity = 'verified' | 'mismatch' | 'missing';
+
+export interface EvidenceManifest {
+  items: {
+    id: string;
+    filename: string;
+    media_type: string;
+    size_bytes: number;
+    sha256: string;
+    custody_event_count: number;
+    parser_versions: string[];
+    integrity: OriginalIntegrity;
+  }[];
+  all_verified: boolean;
+  manifest_sha256: string;
+  generated_at: string;
+  audit: { last_sequence: number; chain_valid: boolean };
+}
+
+export interface CertificateDraft {
+  draft: true;
+  status: 'draft_not_issued';
+  part_a: {
+    description_of_record: string;
+    hash_algorithm: string;
+    hash_value: string;
+    collected_at: string;
+    collected_by: string;
+    custody_events: { sequence: number; kind: string; actor_id: string; recorded_at: string }[];
+    source_notes: string;
+  };
+  part_b: { status: 'to_be_completed_by_authorized_expert'; fields: [] };
+  notices: string[];
+}
+
 interface EvidenceDetail extends EvidenceRecord {
   observations: { id: string; locator: string; content: string }[];
 }
@@ -213,12 +248,15 @@ export interface Handover {
 export class ApiError extends Error {
   readonly status?: number;
   readonly blockedBy: string[];
+  readonly integrity?: Exclude<OriginalIntegrity, 'verified'>;
 
-  constructor(message: string, status?: number, blockedBy: string[] = []) {
+  constructor(message: string, status?: number, blockedBy: string[] = [],
+    integrity?: Exclude<OriginalIntegrity, 'verified'>) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
     this.blockedBy = blockedBy;
+    this.integrity = integrity;
   }
 }
 
@@ -283,6 +321,22 @@ async function request<T>(
   }
 
   if (!response.ok) {
+    if (path.endsWith('/certificate-draft')) {
+      if (response.status === 409) {
+        const body = await response.json().catch(() => null) as { integrity?: unknown } | null;
+        const integrity = body?.integrity;
+        throw new ApiError(statusMessage(409, path), 409, [],
+          integrity === 'missing' || integrity === 'mismatch' ? integrity : undefined);
+      }
+      if (response.status === 403) {
+        const body = (await response.text()).trim();
+        const json: unknown = response.headers.get('content-type')?.includes('application/json')
+          ? await new Response(body).json().catch(() => null) : null;
+        const message = json && typeof json === 'object' && 'message' in json && typeof json.message === 'string'
+          ? json.message : typeof json === 'string' ? json : body;
+        throw new ApiError(message || statusMessage(403, path), 403);
+      }
+    }
     let blockedBy: string[] = [];
     if (response.status === 409 && (path.endsWith('/review') || path.endsWith('/complete'))) {
       const body = await response.json().catch(() => null) as { blocked_by?: unknown } | null;
@@ -378,6 +432,15 @@ export type AuditVerification = { valid: true; events: number }
 export function getAudit(token: string, caseId: string, signal: AbortSignal, after = 0) {
   const search = new URLSearchParams({ after: String(after), limit: '50' });
   return request<AuditPage>(investigationPath(caseId, 'audit', search.toString()), token, signal);
+}
+
+export function getManifest(token: string, caseId: string, signal: AbortSignal) {
+  return request<EvidenceManifest>(investigationPath(caseId, 'manifest'), token, signal);
+}
+
+export function generateCertificateDraft(token: string, caseId: string, evidenceId: string, signal: AbortSignal) {
+  return request<CertificateDraft>(investigationPath(caseId, `evidence/${encodeURIComponent(evidenceId)}/certificate-draft`),
+    token, signal, undefined, 'POST');
 }
 
 export function verifyAudit(token: string, caseId: string, signal: AbortSignal) {

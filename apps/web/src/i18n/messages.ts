@@ -15,6 +15,7 @@ export function isLanguage(value: string | null): value is Language {
 }
 
 const en = {
+  manifest: "Manifest",
   tasks: "Tasks",
   handover: "Handover",
   openTasks: "Open tasks",
@@ -150,6 +151,7 @@ export type Translate = (key: Message) => string;
 const messages: Record<Language, Partial<Record<Message, string>>> = {
   en,
   hi: {
+    manifest: "साक्ष्य सूची",
     tasks: "कार्य",
     handover: "कार्य हस्तांतरण",
     openTasks: "लंबित कार्य",
@@ -261,6 +263,7 @@ const messages: Record<Language, Partial<Record<Message, string>>> = {
     failed: "लोड नहीं हो सका। फिर कोशिश करें।",
   },
   ta: {
+    manifest: "சான்றுப் பட்டியல்",
     tasks: "பணிகள்",
     handover: "பொறுப்பு ஒப்படைப்பு",
     openTasks: "நிலுவைப் பணிகள்",
@@ -372,6 +375,7 @@ const messages: Record<Language, Partial<Record<Message, string>>> = {
     failed: "ஏற்ற முடியவில்லை. மீண்டும் முயலவும்.",
   },
   te: {
+    manifest: "సాక్ష్యాల జాబితా",
     tasks: "పనులు",
     handover: "బాధ్యతల బదిలీ",
     openTasks: "పెండింగ్ పనులు",
@@ -483,6 +487,7 @@ const messages: Record<Language, Partial<Record<Message, string>>> = {
     failed: "లోడ్ కాలేదు. మళ్లీ ప్రయత్నించండి.",
   },
   kn: {
+    manifest: "ಸಾಕ್ಷ್ಯಗಳ ಪಟ್ಟಿ",
     tasks: "ಕಾರ್ಯಗಳು",
     handover: "ಜವಾಬ್ದಾರಿ ಹಸ್ತಾಂತರ",
     openTasks: "ಬಾಕಿ ಕಾರ್ಯಗಳು",
@@ -594,6 +599,7 @@ const messages: Record<Language, Partial<Record<Message, string>>> = {
     failed: "ಲೋಡ್ ಆಗಲಿಲ್ಲ. ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.",
   },
   ml: {
+    manifest: "തെളിവുകളുടെ പട്ടിക",
     tasks: "ചുമതലകൾ",
     handover: "ചുമതല കൈമാറ്റം",
     openTasks: "തീർപ്പാക്കാത്ത ചുമതലകൾ",
@@ -705,6 +711,7 @@ const messages: Record<Language, Partial<Record<Message, string>>> = {
     failed: "ലോഡ് ചെയ്യാനായില്ല. വീണ്ടും ശ്രമിക്കുക.",
   },
   bn: {
+    manifest: "প্রমাণের তালিকা",
     tasks: "কাজ",
     handover: "দায়িত্ব হস্তান্তর",
     openTasks: "অসমাপ্ত কাজ",
@@ -816,6 +823,7 @@ const messages: Record<Language, Partial<Record<Message, string>>> = {
     failed: "লোড করা যায়নি। আবার চেষ্টা করুন।",
   },
   mr: {
+    manifest: "पुराव्यांची सूची",
     tasks: "कामे",
     handover: "जबाबदारी हस्तांतरण",
     openTasks: "प्रलंबित कामे",
