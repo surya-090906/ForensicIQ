@@ -19,6 +19,21 @@ up-to-date Kaggle CLI. If you use legacy Kaggle credentials instead, the
 downloaded file goes in `%USERPROFILE%\.kaggle\kaggle.json`. Never paste a token
 into chat, notebook source, GitHub files, or terminal commands saved in history.
 
+### Local `.env` alternative
+
+In the repository root, copy [`.env.example`](../.env.example) to `.env` if the
+file does not already exist. Paste tokens after `HF_TOKEN=` and
+`KAGGLE_API_TOKEN=`; leave unused values blank. Git ignores `.env`. Load it only
+for the local command that needs it, for example:
+
+```powershell
+uv run --no-project --env-file .env --with kaggle kaggle kernels list --mine
+```
+
+The `.env` file stays on the local side of the workflow. To use a Hugging Face
+token from a hosted notebook, paste it into the notebook's **Add-ons → Secrets**
+entry named `HF_TOKEN`.
+
 ## Run the baseline notebook
 
 1. Import [`training/notebooks/model-smoke.ipynb`](../training/notebooks/model-smoke.ipynb)
