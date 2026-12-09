@@ -37,18 +37,37 @@ entry named `HF_TOKEN`.
 ## Run the baseline notebook
 
 1. Import [`training/notebooks/model-smoke.ipynb`](../training/notebooks/model-smoke.ipynb)
-   into a private Kaggle Notebook. Select a GPU accelerator and enable Internet
-   for installing the pinned packages and downloading the public model.
-2. Run the notebook. It downloads a pinned revision of
+   into a private Kaggle Notebook through **File → Import Notebook**. The file
+   chooser under **Add Input → Upload** is for datasets and is not needed here.
+2. Enable Internet and run the `check_hf_token()` cell to verify the Kaggle
+   secret before starting a GPU. It accepts `HF_TOKEN` (preferred) or `HF_Token`
+   and reports the result without printing the token or account. The next cell
+   downloads the public benchmark without a file upload or API token.
+3. Select a GPU accelerator for the remaining cells. The model cell downloads a pinned revision of
    [Qwen3-4B-Instruct-2507](https://huggingface.co/Qwen/Qwen3-4B-Instruct-2507)
-   and attempts one synthetic source-selection task. Leave `USE_HF_SECRET`
-   off for the public model; enable it only if testing with an approved
-   private or gated repository. A gated repository may also require you to
-   accept its terms on Hugging Face.
-3. Record whether the download, load, and generation succeeded and whether the
-   predicted source ID matched the fixture. This proves the download and GPU
-   path when run successfully. It neither trains an adapter nor measures
-   application accuracy.
+   without sending a token and runs one synthetic source-selection task.
+   Record load/generation success and whether the model selected the expected
+   source. This notebook does not train an adapter or measure application accuracy.
+
+## Dataset sources
+
+| Source | Use |
+| --- | --- |
+| [SQuAD 2.0](https://huggingface.co/datasets/rajpurkar/squad_v2), CC BY-SA 4.0 | Public evaluation data for passage-grounded answers and abstention. The notebook fetches the pinned validation Parquet and verifies its SHA-256. It is general English reading comprehension; its scores do not establish forensic accuracy. |
+| [PaySim on Kaggle](https://www.kaggle.com/datasets/ealaxi/paysim1), CC BY-SA 4.0 in Kaggle's dataset metadata | Optional synthetic financial field and transaction-pattern reference. Attach it via **Add Input** by searching for `ealaxi/paysim1` if benchmarking financial parsing. It does not contain source-citation labels; keep it separate from supervision. |
+| ForensicIQ synthetic JSONL | Rust-generated starter examples for source selection and abstention. The 240 fictional cases include distinct train/validation/test scenario templates and use `messages` records. They are deliberately simple prompts; use independent reviewed cases before making accuracy claims. |
+
+To generate the task-specific JSONL for a training notebook, run the following
+from the repository root. The destination must not already exist.
+
+```powershell
+New-Item -ItemType Directory -Force data/training | Out-Null
+cargo run --locked -p forensiciq-training-data -- data/training/forensiciq-synthetic.jsonl
+```
+
+For a future LoRA run, upload that JSONL as a private Kaggle Dataset, attach it
+to the notebook, and train only rows with `split == "train"`. Keep validation and
+test rows separate. `data/` is ignored by Git.
 
 ## Training and local runtime
 
