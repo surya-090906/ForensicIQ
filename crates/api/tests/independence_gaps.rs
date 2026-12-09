@@ -139,8 +139,8 @@ async fn duplicate_bytes_share_a_group_and_distinct_linked_bytes_clear_the_gaps(
     transaction(&app, &case, &third, StatusCode::OK).await;
     // Claims have no source-edit route. Add a supporting link directly to the fixture.
     sqlx::query(
-        "INSERT INTO claim_sources (organization_id, case_id, claim_id, observation_id, role)
-                 VALUES ('forensiciq-demo', ?, ?, ?, 'supports')",
+        "INSERT INTO claim_sources (organization_id, case_id, claim_id, observation_id, role, cited_revision)
+                 VALUES ('forensiciq-demo', ?, ?, ?, 'supports', 0)",
     )
     .bind(&case)
     .bind(original_claim["id"].as_str().unwrap())
