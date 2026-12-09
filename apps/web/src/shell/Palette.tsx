@@ -37,7 +37,7 @@ export function Palette({ commands, close }: { commands: Command[]; close: () =>
       <div className="shell-heading"><h2>{t('commands')}</h2>
         <button className="secondary" onClick={close}>{t('close')}</button>
       </div>
-      <label htmlFor="command-search">{t('search')}</label>
+      <label htmlFor="command-search">{t('searchCommands')}</label>
       <input ref={input} id="command-search" value={query} autoFocus
         onChange={(event) => setQuery(event.target.value)} aria-describedby="command-hint" />
       <p className="muted" id="command-hint">{t('paletteHint')}</p>

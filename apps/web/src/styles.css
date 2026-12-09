@@ -489,6 +489,31 @@ button:disabled {
   margin-top: 0;
 }
 
+.search-panel .lookup-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+}
+
+.search-panel .lookup-form .field {
+  flex: 1 1 11rem;
+  min-width: 0;
+}
+
+.search-panel .result-head, .search-snippet {
+  overflow-wrap: anywhere;
+}
+
+.search-snippet {
+  white-space: pre-wrap;
+}
+
+.search-snippet mark {
+  background: var(--accent-tint);
+  color: var(--ink);
+  font-weight: 700;
+}
+
 .lookup-form .field {
   margin-bottom: 0;
 }

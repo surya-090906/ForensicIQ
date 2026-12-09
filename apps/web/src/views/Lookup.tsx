@@ -3,6 +3,8 @@ import type { FormEvent } from 'react';
 import { getIdentifiers, identifierKinds } from '../api';
 import type { IdentifierKind, IdentifierList, IdentifierQuery } from '../api';
 import { EmptyState, LoadingSkeleton, LoadGate, useLoad } from '../ui';
+import { useLocale } from '../i18n/context';
+import { searchHref } from '../shell/routes';
 
 const kindLabels: Record<IdentifierKind, string> = {
   email: 'Email',
@@ -13,6 +15,7 @@ const kindLabels: Record<IdentifierKind, string> = {
 };
 
 export function LookupView({ token, caseId }: { token: string; caseId: string }) {
+  const { t } = useLocale();
   const [kind, setKind] = useState<IdentifierKind | ''>('');
   const [value, setValue] = useState('');
   const [query, setQuery] = useState<IdentifierQuery | null>(null);
@@ -119,6 +122,7 @@ export function LookupView({ token, caseId }: { token: string; caseId: string })
                     <span className="meta-separator">·</span>
                     Observation <code>{item.observation_id}</code>
                   </p>
+                  <a href={searchHref(caseId, item.normalized)}>{t('searchValue')}</a>
                 </li>
               ))}
             </ul>
