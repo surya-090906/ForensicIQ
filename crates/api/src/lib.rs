@@ -18,6 +18,7 @@ mod corrections;
 mod evidence;
 mod findings;
 mod graph;
+mod recovery;
 pub mod timeline;
 mod timeline_view;
 mod transactions;
@@ -179,6 +180,11 @@ pub fn app(state: AppState) -> Router {
                 .post(transactions::create_transaction)
                 .layer(DefaultBodyLimit::max(8 * 1024)),
         )
+        .route(
+            "/api/v1/cases/{id}/transactions/{transaction_id}/recovery",
+            post(recovery::create_event).layer(DefaultBodyLimit::max(8 * 1024)),
+        )
+        .route("/api/v1/cases/{id}/recovery", get(recovery::get_recovery))
         .route(
             "/api/v1/cases/{id}/claims",
             get(claims::list_claims)
