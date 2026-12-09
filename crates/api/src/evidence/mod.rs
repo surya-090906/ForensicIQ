@@ -1,3 +1,5 @@
+mod extract;
+pub(crate) mod identifiers;
 mod parse;
 mod store;
 
@@ -346,6 +348,7 @@ async fn persist(
     .map_err(|_| PersistError::Database)?;
 
     for (position, draft) in new.drafts.iter().enumerate() {
+        let observation_id = Uuid::new_v4().to_string();
         sqlx::query(
             "INSERT INTO observations
                 (organization_id, case_id, evidence_id, id, position, locator, content, parser_version)
@@ -354,7 +357,7 @@ async fn persist(
         .bind(DEMO_ORGANIZATION)
         .bind(new.case_id)
         .bind(new.id)
-        .bind(Uuid::new_v4().to_string())
+        .bind(&observation_id)
         .bind(position as i64)
         .bind(&draft.locator)
         .bind(&draft.content)
@@ -362,6 +365,27 @@ async fn persist(
         .execute(&mut *transaction)
         .await
         .map_err(|_| PersistError::Database)?;
+
+        for identifier in extract::extract(&draft.content) {
+            sqlx::query(
+                "INSERT INTO identifiers
+                    (organization_id, case_id, id, evidence_id, observation_id, locator,
+                     kind, raw, normalized, extractor_version)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'extract@1')",
+            )
+            .bind(DEMO_ORGANIZATION)
+            .bind(new.case_id)
+            .bind(Uuid::new_v4().to_string())
+            .bind(new.id)
+            .bind(&observation_id)
+            .bind(&draft.locator)
+            .bind(identifier.kind)
+            .bind(identifier.raw)
+            .bind(identifier.normalized)
+            .execute(&mut *transaction)
+            .await
+            .map_err(|_| PersistError::Database)?;
+        }
     }
 
     if let Some(key) = new.idempotency_key {

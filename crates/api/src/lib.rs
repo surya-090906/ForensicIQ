@@ -156,6 +156,10 @@ pub fn app(state: AppState) -> Router {
             "/api/v1/cases/{id}/evidence/{evidence_id}",
             get(evidence::get_evidence),
         )
+        .route(
+            "/api/v1/cases/{id}/identifiers",
+            get(evidence::identifiers::list_identifiers),
+        )
         .route_layer(middleware::from_fn(no_store))
         .route("/health/live", get(|| async { StatusCode::NO_CONTENT }))
         .with_state(state)
