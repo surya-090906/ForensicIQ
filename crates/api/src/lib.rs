@@ -1,0 +1,197 @@
+use std::{io, sync::Arc};
+
+use axum::{
+    Json, Router,
+    extract::{DefaultBodyLimit, FromRequestParts, Path, State},
+    http::{StatusCode, header, request::Parts},
+    response::{IntoResponse, Response},
+    routing::{get, post},
+};
+use serde::{Deserialize, Serialize};
+use sqlx::SqlitePool;
+use subtle::ConstantTimeEq;
+use uuid::Uuid;
+
+const DEMO_ORGANIZATION: &str = "forensiciq-demo";
+
+pub struct DemoCredentials {
+    investigator: String,
+    reviewer: String,
+}
+
+impl DemoCredentials {
+    pub fn new(investigator: String, reviewer: String) -> io::Result<Self> {
+        let valid_token =
+            |token: &str| token.len() == 64 && token.bytes().all(|byte| byte.is_ascii_hexdigit());
+        if !valid_token(&investigator) || !valid_token(&reviewer) || investigator == reviewer {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "configure two distinct 64-character hexadecimal demo tokens",
+            ));
+        }
+        Ok(Self {
+            investigator,
+            reviewer,
+        })
+    }
+}
+
+#[derive(Clone)]
+pub struct AppState {
+    pool: SqlitePool,
+    credentials: Arc<DemoCredentials>,
+}
+
+impl AppState {
+    pub fn new(pool: SqlitePool, credentials: DemoCredentials) -> Self {
+        Self {
+            pool,
+            credentials: Arc::new(credentials),
+        }
+    }
+}
+
+enum Actor {
+    Investigator,
+    Reviewer,
+}
+
+impl Actor {
+    fn id(&self) -> &'static str {
+        match self {
+            Self::Investigator => "demo-investigator",
+            Self::Reviewer => "demo-reviewer",
+        }
+    }
+}
+
+impl FromRequestParts<AppState> for Actor {
+    type Rejection = Response;
+
+    async fn from_request_parts(
+        parts: &mut Parts,
+        state: &AppState,
+    ) -> Result<Self, Self::Rejection> {
+        let unauthorized = || {
+            (
+                StatusCode::UNAUTHORIZED,
+                [(header::WWW_AUTHENTICATE, "Bearer")],
+            )
+                .into_response()
+        };
+        let token = parts
+            .headers
+            .get(header::AUTHORIZATION)
+            .and_then(|value| value.to_str().ok())
+            .and_then(|value| value.split_once(' '))
+            .filter(|(scheme, _)| scheme.eq_ignore_ascii_case("Bearer"))
+            .map(|(_, token)| token.as_bytes())
+            .ok_or_else(unauthorized)?;
+
+        if bool::from(token.ct_eq(state.credentials.investigator.as_bytes())) {
+            return Ok(Self::Investigator);
+        }
+        if bool::from(token.ct_eq(state.credentials.reviewer.as_bytes())) {
+            return Ok(Self::Reviewer);
+        }
+        Err(unauthorized())
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CreateCase {
+    title: String,
+    purpose: String,
+}
+
+#[derive(Serialize, sqlx::FromRow)]
+struct Case {
+    id: String,
+    title: String,
+    purpose: String,
+    created_at: String,
+}
+
+pub async fn migrate(pool: &SqlitePool) -> Result<(), sqlx::migrate::MigrateError> {
+    sqlx::migrate!().run(pool).await
+}
+
+pub fn app(state: AppState) -> Router {
+    Router::new()
+        .route("/health/live", get(|| async { StatusCode::NO_CONTENT }))
+        .route(
+            "/api/v1/cases",
+            post(create_case).layer(DefaultBodyLimit::max(16 * 1024)),
+        )
+        .route("/api/v1/cases/{id}", get(get_case))
+        .with_state(state)
+}
+
+async fn create_case(
+    actor: Actor,
+    State(state): State<AppState>,
+    Json(input): Json<CreateCase>,
+) -> Result<(StatusCode, Json<Case>), StatusCode> {
+    if !matches!(actor, Actor::Investigator) {
+        return Err(StatusCode::FORBIDDEN);
+    }
+    let title = input.title.trim();
+    let purpose = input.purpose.trim();
+    if title.is_empty()
+        || title.chars().count() > 120
+        || purpose.is_empty()
+        || purpose.chars().count() > 1000
+    {
+        return Err(StatusCode::UNPROCESSABLE_ENTITY);
+    }
+
+    let id = Uuid::new_v4().to_string();
+    let mut transaction = state.pool.begin().await.map_err(database_error)?;
+    let case = sqlx::query_as::<_, Case>(
+        "INSERT INTO cases (organization_id, id, title, purpose) VALUES (?, ?, ?, ?)
+         RETURNING id, title, purpose, created_at",
+    )
+    .bind(DEMO_ORGANIZATION)
+    .bind(&id)
+    .bind(title)
+    .bind(purpose)
+    .fetch_one(&mut *transaction)
+    .await
+    .map_err(database_error)?;
+    sqlx::query("INSERT INTO case_members (organization_id, case_id, actor_id) VALUES (?, ?, ?)")
+        .bind(DEMO_ORGANIZATION)
+        .bind(&id)
+        .bind(actor.id())
+        .execute(&mut *transaction)
+        .await
+        .map_err(database_error)?;
+    transaction.commit().await.map_err(database_error)?;
+    Ok((StatusCode::CREATED, Json(case)))
+}
+
+async fn get_case(
+    actor: Actor,
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<Json<Case>, StatusCode> {
+    let id = Uuid::parse_str(&id).map_err(|_| StatusCode::NOT_FOUND)?;
+    sqlx::query_as::<_, Case>(
+        "SELECT c.id, c.title, c.purpose, c.created_at
+         FROM cases c
+         JOIN case_members m ON m.organization_id = c.organization_id AND m.case_id = c.id
+         WHERE c.organization_id = ? AND c.id = ? AND m.actor_id = ?",
+    )
+    .bind(DEMO_ORGANIZATION)
+    .bind(id.to_string())
+    .bind(actor.id())
+    .fetch_optional(&state.pool)
+    .await
+    .map_err(database_error)?
+    .map(Json)
+    .ok_or(StatusCode::NOT_FOUND)
+}
+
+fn database_error(_: sqlx::Error) -> StatusCode {
+    StatusCode::INTERNAL_SERVER_ERROR
+}
