@@ -20,6 +20,7 @@ mod findings;
 mod graph;
 pub mod timeline;
 mod timeline_view;
+mod transactions;
 
 pub use evidence::{EvidenceStore, FsEvidenceStore, StoreFuture};
 
@@ -172,6 +173,12 @@ pub fn app(state: AppState) -> Router {
             get(timeline_view::get_timeline),
         )
         .route("/api/v1/cases/{id}/findings", get(findings::get_findings))
+        .route(
+            "/api/v1/cases/{id}/transactions",
+            get(transactions::list_transactions)
+                .post(transactions::create_transaction)
+                .layer(DefaultBodyLimit::max(8 * 1024)),
+        )
         .route(
             "/api/v1/cases/{id}/claims",
             get(claims::list_claims)
