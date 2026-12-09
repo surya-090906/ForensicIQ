@@ -53,6 +53,8 @@ CREATE TABLE ingest_requests (
     idempotency_key TEXT NOT NULL,
     case_id TEXT NOT NULL,
     evidence_id TEXT NOT NULL,
+    filename TEXT NOT NULL,
+    sha256 TEXT NOT NULL,
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
     PRIMARY KEY (organization_id, idempotency_key),
     FOREIGN KEY (organization_id, case_id, evidence_id)

@@ -78,6 +78,11 @@ struct NewEvidence<'a> {
     idempotency_key: Option<&'a str>,
 }
 
+enum PersistError {
+    IdempotencyConflict,
+    Database,
+}
+
 const EVIDENCE_COLUMNS: &str = "SELECT e.id, e.filename, e.media_type, e.size_bytes, e.sha256,
         e.parse_status, e.parse_detail, e.ingested_by, e.created_at,
         (SELECT COUNT(*) FROM observations o
@@ -105,28 +110,21 @@ pub(crate) async fn ingest_evidence(
     let filename = query.filename.trim();
     let format = format_from_filename(filename)?;
     let idempotency_key = idempotency_key(&headers)?;
+    if body.is_empty() {
+        return Err(StatusCode::UNPROCESSABLE_ENTITY);
+    }
+    let sha256 = hex::encode(Sha256::digest(&body));
 
     if let Some(key) = &idempotency_key {
-        let previous = sqlx::query_as::<_, (String, String)>(
-            "SELECT case_id, evidence_id FROM ingest_requests
-             WHERE organization_id = ? AND idempotency_key = ?",
-        )
-        .bind(DEMO_ORGANIZATION)
-        .bind(key.as_str())
-        .fetch_optional(&state.pool)
-        .await
-        .map_err(database_error)?;
-        if let Some((stored_case, evidence_id)) = previous {
-            if stored_case != case_id {
+        if let Some((stored_case, evidence_id, stored_filename, stored_sha256)) =
+            find_idempotent(&state.pool, key).await?
+        {
+            if stored_case != case_id || stored_filename != filename || stored_sha256 != sha256 {
                 return Err(StatusCode::CONFLICT);
             }
             let evidence = load_evidence(&state.pool, &case_id, &evidence_id).await?;
             return Ok((StatusCode::OK, Json(evidence)));
         }
-    }
-
-    if body.is_empty() {
-        return Err(StatusCode::UNPROCESSABLE_ENTITY);
     }
 
     let (parse_status, parse_detail, drafts) = match std::str::from_utf8(&body) {
@@ -140,7 +138,6 @@ pub(crate) async fn ingest_evidence(
 
     let evidence_id = Uuid::new_v4().to_string();
     let storage_key = format!("{DEMO_ORGANIZATION}/{case_id}/{evidence_id}");
-    let sha256 = hex::encode(Sha256::digest(&body));
 
     if state
         .store
@@ -167,9 +164,25 @@ pub(crate) async fn ingest_evidence(
 
     match persist(&state.pool, &actor, &new).await {
         Ok(evidence) => Ok((StatusCode::CREATED, Json(evidence))),
-        Err(status) => {
+        Err(PersistError::IdempotencyConflict) => {
             let _ = state.store.delete(storage_key.clone()).await;
-            Err(status)
+            let Some(key) = idempotency_key.as_deref() else {
+                return Err(StatusCode::INTERNAL_SERVER_ERROR);
+            };
+            let Some((stored_case, evidence_id, stored_filename, stored_sha256)) =
+                find_idempotent(&state.pool, key).await?
+            else {
+                return Err(StatusCode::CONFLICT);
+            };
+            if stored_case != case_id || stored_filename != filename || stored_sha256 != sha256 {
+                return Err(StatusCode::CONFLICT);
+            }
+            let evidence = load_evidence(&state.pool, &case_id, &evidence_id).await?;
+            Ok((StatusCode::OK, Json(evidence)))
+        }
+        Err(PersistError::Database) => {
+            let _ = state.store.delete(storage_key.clone()).await;
+            Err(StatusCode::INTERNAL_SERVER_ERROR)
         }
     }
 }
@@ -272,12 +285,27 @@ async fn load_evidence(
     .ok_or(StatusCode::NOT_FOUND)
 }
 
+async fn find_idempotent(
+    pool: &SqlitePool,
+    key: &str,
+) -> Result<Option<(String, String, String, String)>, StatusCode> {
+    sqlx::query_as::<_, (String, String, String, String)>(
+        "SELECT case_id, evidence_id, filename, sha256 FROM ingest_requests
+         WHERE organization_id = ? AND idempotency_key = ?",
+    )
+    .bind(DEMO_ORGANIZATION)
+    .bind(key)
+    .fetch_optional(pool)
+    .await
+    .map_err(database_error)
+}
+
 async fn persist(
     pool: &SqlitePool,
     actor: &Actor,
     new: &NewEvidence<'_>,
-) -> Result<Evidence, StatusCode> {
-    let mut transaction = pool.begin().await.map_err(database_error)?;
+) -> Result<Evidence, PersistError> {
+    let mut transaction = pool.begin().await.map_err(|_| PersistError::Database)?;
     sqlx::query(
         "INSERT INTO evidence
             (organization_id, case_id, id, filename, media_type, size_bytes, sha256,
@@ -297,7 +325,7 @@ async fn persist(
     .bind(actor.id())
     .execute(&mut *transaction)
     .await
-    .map_err(database_error)?;
+    .map_err(|_| PersistError::Database)?;
 
     sqlx::query(
         "INSERT INTO custody_events
@@ -316,7 +344,7 @@ async fn persist(
     ))
     .execute(&mut *transaction)
     .await
-    .map_err(database_error)?;
+    .map_err(|_| PersistError::Database)?;
 
     for (position, draft) in new.drafts.iter().enumerate() {
         sqlx::query(
@@ -334,25 +362,50 @@ async fn persist(
         .bind(new.format.parser_version())
         .execute(&mut *transaction)
         .await
-        .map_err(database_error)?;
+        .map_err(|_| PersistError::Database)?;
     }
 
     if let Some(key) = new.idempotency_key {
-        sqlx::query(
-            "INSERT INTO ingest_requests (organization_id, idempotency_key, case_id, evidence_id)
-             VALUES (?, ?, ?, ?)",
+        let inserted = sqlx::query(
+            "INSERT INTO ingest_requests
+                (organization_id, idempotency_key, case_id, evidence_id, filename, sha256)
+             VALUES (?, ?, ?, ?, ?, ?)",
         )
         .bind(DEMO_ORGANIZATION)
         .bind(key)
         .bind(new.case_id)
         .bind(new.id)
+        .bind(new.filename)
+        .bind(new.sha256)
         .execute(&mut *transaction)
-        .await
-        .map_err(database_error)?;
+        .await;
+        if let Err(error) = inserted {
+            return match error {
+                sqlx::Error::Database(database) if database.is_unique_violation() => {
+                    Err(PersistError::IdempotencyConflict)
+                }
+                _ => Err(PersistError::Database),
+            };
+        }
     }
 
-    transaction.commit().await.map_err(database_error)?;
-    load_evidence(pool, new.case_id, new.id).await
+    let evidence = sqlx::query_as::<_, Evidence>(&format!(
+        "{EVIDENCE_COLUMNS}
+         WHERE e.organization_id = ? AND e.case_id = ? AND e.id = ?"
+    ))
+    .bind(DEMO_ORGANIZATION)
+    .bind(new.case_id)
+    .bind(new.id)
+    .fetch_optional(&mut *transaction)
+    .await
+    .map_err(|_| PersistError::Database)?
+    .ok_or(PersistError::Database)?;
+
+    transaction
+        .commit()
+        .await
+        .map_err(|_| PersistError::Database)?;
+    Ok(evidence)
 }
 
 fn format_from_filename(filename: &str) -> Result<Format, StatusCode> {
