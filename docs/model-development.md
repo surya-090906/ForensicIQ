@@ -14,10 +14,10 @@ to serve cases.
 | Kaggle | [Settings → API → Generate New Token](https://www.kaggle.com/settings/api). | For the Kaggle CLI on Windows, paste the token as the only line in `%USERPROFILE%\.kaggle\access_token`, outside this repo, or set `KAGGLE_API_TOKEN` in the calling process. You can instead use `kaggle auth login`. For a Kaggle API call from inside a notebook, use **Add-ons → Secrets** with label `KAGGLE_API_TOKEN`; the notebook code must retrieve it explicitly. |
 
 You do not need a Kaggle API token to sign in, run the notebook, or attach a
-dataset through Kaggle's **Add Input** UI. If you use legacy Kaggle credentials
-instead of a current API token, the downloaded file goes in
-`%USERPROFILE%\.kaggle\kaggle.json`. Never paste a token into chat, notebook
-source, GitHub files, or terminal commands saved in history.
+dataset through Kaggle's **Add Input** UI. The current token setup assumes an
+up-to-date Kaggle CLI. If you use legacy Kaggle credentials instead, the
+downloaded file goes in `%USERPROFILE%\.kaggle\kaggle.json`. Never paste a token
+into chat, notebook source, GitHub files, or terminal commands saved in history.
 
 ## Run the baseline notebook
 
@@ -47,7 +47,10 @@ source, GitHub files, or terminal commands saved in history.
   public artifacts for parser evaluation where permitted. Cloud training uses
   synthetic records only.
 - **Local inference:** compare the adapter against the base model on held-out
-  cases before release. Store approved artifacts and checksums outside Git, load
-  a compatible GGUF in `llama.cpp` on loopback, and let Rust validate structured
-  drafts and their citations. The case workflow remains usable offline without
-  Kaggle or Hugging Face credentials.
+  cases before release. Download the adapter from private Kaggle notebook
+  outputs; a read-only Hugging Face token cannot publish it. Record the base
+  revision, chat template, dataset split, and artifact hashes. After conversion
+  or quantization, rerun the same fixed prompts in `llama.cpp` and compare
+  structured outputs, citation support, and abstentions with the Kaggle run.
+  Store approved artifacts outside Git. Rust calls `llama.cpp` over loopback
+  and validates drafts and citations; the case workflow stays usable offline.
