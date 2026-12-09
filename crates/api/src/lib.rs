@@ -13,7 +13,12 @@ use sqlx::SqlitePool;
 use subtle::ConstantTimeEq;
 use uuid::Uuid;
 
+mod evidence;
+
+pub use evidence::{EvidenceStore, FsEvidenceStore, StoreFuture};
+
 const DEMO_ORGANIZATION: &str = "forensiciq-demo";
+const MAX_EVIDENCE_BYTES: usize = 2 * 1024 * 1024;
 
 pub struct DemoCredentials {
     investigator: String,
@@ -41,13 +46,27 @@ impl DemoCredentials {
 pub struct AppState {
     pool: SqlitePool,
     credentials: Arc<DemoCredentials>,
+    store: Arc<dyn EvidenceStore>,
 }
 
 impl AppState {
     pub fn new(pool: SqlitePool, credentials: DemoCredentials) -> Self {
+        Self::new_with_store(
+            pool,
+            credentials,
+            Arc::new(FsEvidenceStore::new("data/evidence")),
+        )
+    }
+
+    pub fn new_with_store(
+        pool: SqlitePool,
+        credentials: DemoCredentials,
+        store: Arc<dyn EvidenceStore>,
+    ) -> Self {
         Self {
             pool,
             credentials: Arc::new(credentials),
+            store,
         }
     }
 }
@@ -127,6 +146,16 @@ pub fn app(state: AppState) -> Router {
                 .layer(DefaultBodyLimit::max(16 * 1024)),
         )
         .route("/api/v1/cases/{id}", get(get_case))
+        .route(
+            "/api/v1/cases/{id}/evidence",
+            get(evidence::list_evidence)
+                .post(evidence::ingest_evidence)
+                .layer(DefaultBodyLimit::max(MAX_EVIDENCE_BYTES)),
+        )
+        .route(
+            "/api/v1/cases/{id}/evidence/{evidence_id}",
+            get(evidence::get_evidence),
+        )
         .route_layer(middleware::from_fn(no_store))
         .route("/health/live", get(|| async { StatusCode::NO_CONTENT }))
         .with_state(state)
