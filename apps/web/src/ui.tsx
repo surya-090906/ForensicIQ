@@ -115,3 +115,13 @@ export function CaseDate({ value, includeTime = false }: { value: string; includ
   const formatted = includeTime ? dateTimeFormat.format(parsed) : dateFormat.format(parsed);
   return <time dateTime={value}>{formatted}</time>;
 }
+
+export function formatMinorUnits(amount: bigint, currency: string): string {
+  const digits = new Intl.NumberFormat('en', { style: 'currency', currency })
+    .resolvedOptions().maximumFractionDigits ?? 2;
+  const scale = 10n ** BigInt(digits);
+  const magnitude = amount < 0n ? -amount : amount;
+  const whole = magnitude / scale;
+  const fraction = (magnitude % scale).toString().padStart(digits, '0');
+  return `${currency} ${amount < 0n ? '-' : ''}${whole}${digits ? `.${fraction}` : ''}`;
+}
