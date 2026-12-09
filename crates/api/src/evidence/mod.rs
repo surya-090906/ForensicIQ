@@ -60,7 +60,7 @@ pub(crate) struct EvidenceDetail {
 }
 
 #[derive(Deserialize)]
-struct IngestQuery {
+pub(crate) struct IngestQuery {
     filename: String,
 }
 
@@ -115,16 +115,15 @@ pub(crate) async fn ingest_evidence(
     }
     let sha256 = hex::encode(Sha256::digest(&body));
 
-    if let Some(key) = &idempotency_key {
-        if let Some((stored_case, evidence_id, stored_filename, stored_sha256)) =
+    if let Some(key) = &idempotency_key
+        && let Some((stored_case, evidence_id, stored_filename, stored_sha256)) =
             find_idempotent(&state.pool, key).await?
-        {
-            if stored_case != case_id || stored_filename != filename || stored_sha256 != sha256 {
-                return Err(StatusCode::CONFLICT);
-            }
-            let evidence = load_evidence(&state.pool, &case_id, &evidence_id).await?;
-            return Ok((StatusCode::OK, Json(evidence)));
+    {
+        if stored_case != case_id || stored_filename != filename || stored_sha256 != sha256 {
+            return Err(StatusCode::CONFLICT);
         }
+        let evidence = load_evidence(&state.pool, &case_id, &evidence_id).await?;
+        return Ok((StatusCode::OK, Json(evidence)));
     }
 
     let (parse_status, parse_detail, drafts) = match std::str::from_utf8(&body) {
