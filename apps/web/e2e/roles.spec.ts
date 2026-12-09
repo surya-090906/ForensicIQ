@@ -68,7 +68,8 @@ test.describe('victim portal', () => {
 
     const main = page.getByRole('main');
     const next = main.getByRole('button', { name: 'Continue', exact: true });
-    await main.getByLabel('Language', { exact: true }).selectOption({ label: 'English' });
+    // The label wraps the select, so its accessible name also carries the selected option text.
+    await main.getByLabel(/^Language/).selectOption({ label: 'English' });
     await next.click();
     await main.getByLabel('What happened?', { exact: true }).fill(summary);
     await next.click();
