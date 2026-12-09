@@ -1,11 +1,24 @@
-use std::{future::Future, io, path::PathBuf, pin::Pin};
+use std::{
+    fs::File,
+    future::Future,
+    io::{self, Read},
+    path::PathBuf,
+    pin::Pin,
+};
+
+use sha2::{Digest, Sha256};
+
+use crate::MAX_EVIDENCE_BYTES;
 
 pub type StoreFuture = Pin<Box<dyn Future<Output = io::Result<()>> + Send>>;
+pub type HashFuture = Pin<Box<dyn Future<Output = io::Result<Option<String>>> + Send>>;
 
 /// Durable storage for original bytes, addressed by an opaque key.
 pub trait EvidenceStore: Send + Sync {
     fn put(&self, key: String, bytes: Vec<u8>) -> StoreFuture;
     fn delete(&self, key: String) -> StoreFuture;
+    /// Hash the stored bytes, returning None if they exceed the evidence cap.
+    fn sha256(&self, key: String) -> HashFuture;
 }
 
 /// Filesystem store that publishes each object with a staged write and rename.
@@ -61,6 +74,35 @@ impl EvidenceStore for FsEvidenceStore {
                 Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
                 Err(error) => Err(error),
             }
+        })
+    }
+
+    fn sha256(&self, key: String) -> HashFuture {
+        let root = self.root.clone();
+        Box::pin(async move {
+            if !safe_key(&key) {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    "unsafe evidence storage key",
+                ));
+            }
+            tokio::task::spawn_blocking(move || {
+                let mut file = File::open(root.join(key))?.take(MAX_EVIDENCE_BYTES as u64 + 1);
+                let mut hash = Sha256::new();
+                let mut buffer = [0; 8192];
+                loop {
+                    let read = file.read(&mut buffer)?;
+                    if file.limit() == 0 {
+                        return Ok(None);
+                    }
+                    if read == 0 {
+                        return Ok(Some(hex::encode(hash.finalize())));
+                    }
+                    hash.update(&buffer[..read]);
+                }
+            })
+            .await
+            .map_err(io::Error::other)?
         })
     }
 }

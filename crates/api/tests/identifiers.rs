@@ -6,7 +6,9 @@ use axum::{
     http::{Request, StatusCode, header},
     response::Response,
 };
-use forensiciq_api::{AppState, DemoCredentials, EvidenceStore, StoreFuture, app, migrate};
+use forensiciq_api::{
+    AppState, DemoCredentials, EvidenceStore, HashFuture, StoreFuture, app, migrate,
+};
 use serde_json::{Value, json};
 use sqlx::{
     SqlitePool,
@@ -26,6 +28,10 @@ impl EvidenceStore for TestStore {
 
     fn delete(&self, _key: String) -> StoreFuture {
         Box::pin(async { Ok(()) })
+    }
+
+    fn sha256(&self, _key: String) -> HashFuture {
+        Box::pin(async { Ok(None) })
     }
 }
 

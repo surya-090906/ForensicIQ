@@ -21,6 +21,7 @@ mod evidence;
 mod findings;
 mod graph;
 mod handover;
+mod manifest;
 pub mod model;
 mod recovery;
 mod tasks;
@@ -28,7 +29,7 @@ pub mod timeline;
 mod timeline_view;
 mod transactions;
 
-pub use evidence::{EvidenceStore, FsEvidenceStore, StoreFuture};
+pub use evidence::{EvidenceStore, FsEvidenceStore, HashFuture, StoreFuture};
 
 const DEMO_ORGANIZATION: &str = "forensiciq-demo";
 const MAX_EVIDENCE_BYTES: usize = 2 * 1024 * 1024;
@@ -183,6 +184,11 @@ pub fn app(state: AppState) -> Router {
             post(tasks::cancel),
         )
         .route("/api/v1/cases/{id}/handover", get(handover::get))
+        .route("/api/v1/cases/{id}/manifest", get(manifest::get))
+        .route(
+            "/api/v1/cases/{id}/evidence/{evidence_id}/certificate-draft",
+            post(manifest::draft),
+        )
         .route(
             "/api/v1/cases/{id}/evidence",
             get(evidence::list_evidence)
