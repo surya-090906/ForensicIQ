@@ -3,6 +3,7 @@ import type { FormEvent } from 'react';
 import { ApiError, getClaims, getClaimSource, revalidateClaim, reviewClaim } from '../api';
 import type { Claim, ClaimSource } from '../api';
 import { useLocale } from '../i18n/context';
+import { href } from '../shell/routes';
 import { EmptyState, Feedback, ForbiddenState, LoadGate, useLoad } from '../ui';
 import type { DemoRole } from './Investigation';
 
@@ -15,8 +16,8 @@ const blockedReasons: ReadonlyMap<string, string> = new Map([
   ['missing_support', 'This observation claim has no supporting source.'],
 ]);
 
-export function ClaimsView({ token, caseId, role, setRole }: CaseProps & {
-  role: DemoRole; setRole: (role: DemoRole) => void;
+export function ClaimsView({ token, caseId, subjectId, role, setRole }: CaseProps & {
+  subjectId?: string; role: DemoRole; setRole: (role: DemoRole) => void;
 }) {
   const { t } = useLocale();
   const [reload, setReload] = useState(0);
@@ -25,8 +26,12 @@ export function ClaimsView({ token, caseId, role, setRole }: CaseProps & {
   const result = useLoad((signal) => getClaims(token, caseId, signal), [token, caseId, reload]);
 
   return (
+    <>
+    {subjectId && <p><a href={href('claims', caseId)}>{t('allClaims')}</a></p>}
     <LoadGate result={result} label="Loading claims…" rows={3} retryLabel="Retry claims" onRetry={refresh}>
-      {(claims) => claims.length === 0 ? <EmptyState title="No claims for this case." /> : (
+      {(data) => {
+        const claims = subjectId ? data.filter((claim) => claim.id === subjectId) : data;
+        return claims.length === 0 ? <EmptyState title={subjectId ? t('subjectMissing') : 'No claims for this case.'} /> : (
         <>
           <div className="field">
             <label htmlFor="claims-role">{t('role')}</label>
@@ -70,8 +75,10 @@ export function ClaimsView({ token, caseId, role, setRole }: CaseProps & {
             ))}
           </ul>
         </>
-      )}
+        );
+      }}
     </LoadGate>
+    </>
   );
 }
 

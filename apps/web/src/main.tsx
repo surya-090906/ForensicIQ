@@ -19,6 +19,7 @@ import { SettingsView, themes } from './views/Settings';
 import type { Preferences } from './views/Settings';
 import { Cases } from './views/Cases';
 import { Dashboard } from './views/Dashboard';
+import { GapsView } from './views/Gaps';
 import { EvidenceSource, EvidenceView } from './views/Evidence';
 import { HandoverView } from './views/Handover';
 import { ManifestView } from './views/Manifest';
@@ -219,12 +220,13 @@ function Shell({ preferences, changePreference, resetPreferences }: {
         {casePage === 'manifest' && token && caseId && <ManifestView key={caseId} token={token} caseId={caseId} />}
         {casePage === 'tasks' && token && caseId && <TasksView key={caseId} token={token} caseId={caseId} />}
         {casePage === 'handover' && token && caseId && <HandoverView key={caseId} token={token} caseId={caseId} />}
+        {casePage === 'gaps' && token && caseId && <GapsView key={caseId} token={token} caseId={caseId} />}
         {casePage === 'evidence' && token && caseId && (route.evidenceId
           ? <EvidenceSource key={`${caseId}/${route.evidenceId}`} token={token} caseId={caseId}
             evidenceId={route.evidenceId} observationId={route.observationId} />
           : <EvidenceView key={caseId} token={token} caseId={caseId} role={role} setRole={setRole} />)}
         {token && caseId && <CaseInvestigation key={caseId} token={token} caseId={caseId}
-          page={casePage} role={role} setRole={setRole} />}
+          page={casePage} subjectId={route.subjectId} role={role} setRole={setRole} />}
         <Dialog open={assistantRoute || assistant} inline={assistantRoute} label={t('assistant')}
           className={assistantRoute ? 'assistant-page' : 'assistant-drawer'} onClose={() => setAssistant(false)}>
           <Assistant key={`${Boolean(token)}:${caseId ?? ''}`} token={token} caseId={caseId}

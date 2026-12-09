@@ -9,6 +9,7 @@ const paths: Record<Page | 'menu' | 'collapse' | 'voice' | 'search' | 'close', s
   timeline: 'M4 5h16 M4 12h12 M4 19h8 M7 3v4 M13 10v4 M9 17v4',
   findings: 'M9 3h6l1 3h4v15H4V6h4z M8 13l3 3 5-6',
   claims: 'M4 4h16v12H9l-5 4z M8 8h8 M8 12h5',
+  gaps: 'M5 4h14v16H5z M8 8h8 M8 12h4 M8 16h2 M14 16h2',
   ledger: 'M4 4h16v16H4z M4 9h16 M9 9v11 M4 14h16',
   recovery: 'M4 16l6-6 4 4 6-8 M14 6h6v6',
   audit: 'M5 3h14v18H5z M8 8h1 M11 8h5 M8 12h1 M11 12h5 M8 16h1 M11 16h5',
