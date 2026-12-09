@@ -27,7 +27,7 @@ file does not already exist. Paste tokens after `HF_TOKEN=` and
 for the local command that needs it, for example:
 
 ```powershell
-uv run --no-project --env-file .env --with kaggle kaggle kernels list --mine
+uv run --no-project --env-file .env --with kaggle --with six kaggle kernels list --mine
 ```
 
 The `.env` file stays on the local side of the workflow. To use a Hugging Face
