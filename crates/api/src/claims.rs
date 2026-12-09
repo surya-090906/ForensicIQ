@@ -27,6 +27,12 @@ pub(crate) struct ReviewClaim {
 }
 
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct RevalidateClaim {
+    reason: String,
+}
+
+#[derive(Deserialize)]
 #[serde(rename_all = "lowercase")]
 enum Decision {
     Approve,
@@ -320,21 +326,14 @@ pub(crate) async fn review_claim(
         Decision::Reject => ("reject", "draft", None),
     };
 
-    let reviewed_at: String = sqlx::query_scalar(
-        "INSERT INTO claim_reviews (
-             organization_id, case_id, claim_id, sequence, decision, reason, actor_id
-         )
-         SELECT ?1, ?2, ?3, COALESCE(MAX(sequence), 0) + 1, ?4, ?5, ?6
-         FROM claim_reviews WHERE organization_id = ?1 AND case_id = ?2 AND claim_id = ?3
-         RETURNING created_at",
+    let reviewed_at = record_review(
+        &mut transaction,
+        &case_id,
+        &claim_id,
+        decision,
+        &input.reason,
+        &actor,
     )
-    .bind(DEMO_ORGANIZATION)
-    .bind(&case_id)
-    .bind(&claim_id)
-    .bind(decision)
-    .bind(&input.reason)
-    .bind(actor.id())
-    .fetch_one(&mut *transaction)
     .await
     .map_err(db_error)?;
     sqlx::query(
@@ -356,4 +355,106 @@ pub(crate) async fn review_claim(
     .map_err(db_error)?;
     transaction.commit().await.map_err(db_error)?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+pub(crate) async fn revalidate_claim(
+    actor: Actor,
+    State(state): State<AppState>,
+    Path((case_id, claim_id)): Path<(String, String)>,
+    input: Result<Json<RevalidateClaim>, JsonRejection>,
+) -> Result<StatusCode, Response> {
+    let not_found = || StatusCode::NOT_FOUND.into_response();
+    let case_id = Uuid::parse_str(&case_id)
+        .map_err(|_| not_found())?
+        .to_string();
+    require_member(&state.pool, &case_id, &actor)
+        .await
+        .map_err(IntoResponse::into_response)?;
+    if !matches!(actor, Actor::Investigator) {
+        return Err(StatusCode::FORBIDDEN.into_response());
+    }
+    let claim_id = Uuid::parse_str(&claim_id)
+        .map_err(|_| not_found())?
+        .to_string();
+    let db_error = |error| database_error(error).into_response();
+    let mut transaction = state
+        .pool
+        .begin_with("BEGIN IMMEDIATE")
+        .await
+        .map_err(db_error)?;
+    let status: String = sqlx::query_scalar(
+        "SELECT status FROM claims WHERE organization_id = ? AND case_id = ? AND id = ?",
+    )
+    .bind(DEMO_ORGANIZATION)
+    .bind(&case_id)
+    .bind(&claim_id)
+    .fetch_optional(&mut *transaction)
+    .await
+    .map_err(db_error)?
+    .ok_or_else(not_found)?;
+    let Json(input) = input.map_err(IntoResponse::into_response)?;
+    if !(1..=500).contains(&input.reason.chars().count()) {
+        return Err(StatusCode::UNPROCESSABLE_ENTITY.into_response());
+    }
+    if status != "stale" {
+        return Err(StatusCode::CONFLICT.into_response());
+    }
+
+    sqlx::query(
+        "UPDATE claims SET status = 'draft', stale_reason = NULL, version = version + 1,
+             reviewed_revisions = (
+                 SELECT json_group_object(s.observation_id, COALESCE((
+                     SELECT MAX(r.revision) FROM observation_revisions r
+                     WHERE r.organization_id = s.organization_id AND r.case_id = s.case_id
+                       AND r.observation_id = s.observation_id
+                 ), 0))
+                 FROM claim_sources s
+                 WHERE s.organization_id = ?1 AND s.case_id = ?2 AND s.claim_id = ?3
+             )
+         WHERE organization_id = ?1 AND case_id = ?2 AND id = ?3",
+    )
+    .bind(DEMO_ORGANIZATION)
+    .bind(&case_id)
+    .bind(&claim_id)
+    .execute(&mut *transaction)
+    .await
+    .map_err(db_error)?;
+    record_review(
+        &mut transaction,
+        &case_id,
+        &claim_id,
+        "revalidated",
+        &input.reason,
+        &actor,
+    )
+    .await
+    .map_err(db_error)?;
+    transaction.commit().await.map_err(db_error)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn record_review(
+    transaction: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
+    case_id: &str,
+    claim_id: &str,
+    decision: &str,
+    reason: &str,
+    actor: &Actor,
+) -> Result<String, sqlx::Error> {
+    sqlx::query_scalar(
+        "INSERT INTO claim_reviews (
+             organization_id, case_id, claim_id, sequence, decision, reason, actor_id
+         )
+         SELECT ?1, ?2, ?3, COALESCE(MAX(sequence), 0) + 1, ?4, ?5, ?6
+         FROM claim_reviews WHERE organization_id = ?1 AND case_id = ?2 AND claim_id = ?3
+         RETURNING created_at",
+    )
+    .bind(DEMO_ORGANIZATION)
+    .bind(case_id)
+    .bind(claim_id)
+    .bind(decision)
+    .bind(reason)
+    .bind(actor.id())
+    .fetch_one(&mut **transaction)
+    .await
 }
