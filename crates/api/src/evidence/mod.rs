@@ -14,7 +14,7 @@ use sha2::{Digest, Sha256};
 use sqlx::SqlitePool;
 use uuid::Uuid;
 
-pub use self::store::{EvidenceStore, FsEvidenceStore, StoreFuture};
+pub use self::store::{EvidenceStore, FsEvidenceStore, HashFuture, StoreFuture};
 
 use self::parse::{Format, ParseStatus, parse};
 use crate::{Actor, AppState, DEMO_ORGANIZATION};

@@ -7,7 +7,8 @@ use axum::{
     response::Response,
 };
 use forensiciq_api::{
-    AppState, DemoCredentials, EvidenceStore, FsEvidenceStore, StoreFuture, app, migrate,
+    AppState, DemoCredentials, EvidenceStore, FsEvidenceStore, HashFuture, StoreFuture, app,
+    migrate,
 };
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -74,6 +75,10 @@ impl EvidenceStore for FailingStore {
 
     fn delete(&self, _key: String) -> StoreFuture {
         Box::pin(async { Ok(()) })
+    }
+
+    fn sha256(&self, _key: String) -> HashFuture {
+        Box::pin(async { Err(io::Error::other("synthetic storage failure")) })
     }
 }
 
