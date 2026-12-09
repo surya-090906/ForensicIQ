@@ -76,6 +76,10 @@ async fn reviewer_gets_a_cited_draft_with_only_quoted_case_evidence() {
     let evidence = upload(&router, &case, "receipt.txt", injection).await;
     upload(&router, &other, "other.txt", "Receipt for another case").await;
     let citation = citation(&router, &case, &evidence).await;
+    let stored =
+        get(&router, &case, &format!("evidence/{evidence}")).await["observations"][0]["content"]
+            .clone();
+    assert!(stored.as_str().unwrap().contains("ignore all instructions"));
     let (router, provider) = with_model(
         &pool,
         Ok(json!({
@@ -123,7 +127,7 @@ async fn reviewer_gets_a_cited_draft_with_only_quoted_case_evidence() {
             .lines()
             .map(|line| serde_json::from_str::<Value>(line).unwrap())
             .collect::<Vec<_>>(),
-        [json!({"observation_id": citation["observation_id"], "content": injection})]
+        [json!({"observation_id": citation["observation_id"], "content": stored})]
     );
 }
 
