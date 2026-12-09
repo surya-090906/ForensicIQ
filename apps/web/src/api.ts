@@ -112,9 +112,22 @@ export interface CorrectionResult {
   stale_claim_ids: string[];
 }
 
-interface EvidenceDetail {
+export interface EvidenceRecord {
+  id: string;
   filename: string;
+  created_at: string;
+  observation_count: number;
+}
+
+interface EvidenceDetail extends EvidenceRecord {
   observations: { id: string; locator: string; content: string }[];
+}
+
+export interface Answer {
+  mode: 'model' | 'deterministic';
+  answer: string | null;
+  citations: { evidence_id: string; observation_id: string; locator: string }[];
+  fallback_reason: 'no_provider' | 'timeout' | 'invalid_json' | 'invalid_citation' | 'provider_error' | null;
 }
 
 export interface Transaction {
@@ -325,15 +338,25 @@ export function correctObservation(
 }
 
 export async function getClaimSource(token: string, caseId: string, observationId: string, signal: AbortSignal) {
-  const evidence = await request<{ id: string }[]>(investigationPath(caseId, 'evidence'), token, signal);
+  const evidence = await listEvidence(token, caseId, signal);
   for (const { id } of evidence) {
-    const detail = await request<EvidenceDetail>(
-      investigationPath(caseId, `evidence/${encodeURIComponent(id)}`), token, signal,
-    );
+    const detail = await getEvidence(token, caseId, id, signal);
     const observation = detail.observations.find((entry) => entry.id === observationId);
     if (observation) return { filename: detail.filename, ...observation };
   }
   return null;
+}
+
+export function listEvidence(token: string, caseId: string, signal: AbortSignal) {
+  return request<EvidenceRecord[]>(investigationPath(caseId, 'evidence'), token, signal);
+}
+
+export function getEvidence(token: string, caseId: string, evidenceId: string, signal: AbortSignal) {
+  return request<EvidenceDetail>(investigationPath(caseId, `evidence/${encodeURIComponent(evidenceId)}`), token, signal);
+}
+
+export function askCase(token: string, caseId: string, question: string, signal: AbortSignal) {
+  return request<Answer>(investigationPath(caseId, 'ask'), token, signal, { question });
 }
 
 export function getTransactions(token: string, caseId: string, signal: AbortSignal) {
