@@ -5,6 +5,11 @@ workflow is to trace a finding to exact sources and see which conclusions need
 another review when a source is corrected. See the [blueprint review and build
 plan](docs/engineering-plan.md) for scope, research, and acceptance criteria.
 
+## Model development
+
+See [Kaggle and Hugging Face setup](docs/model-development.md) for credential
+locations, the Kaggle GPU smoke notebook, and the Rust/Python split.
+
 ## Run the synthetic demo API
 
 Install [Rust through rustup](https://rustup.rs/); the repository pins the toolchain.
