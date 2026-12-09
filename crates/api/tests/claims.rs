@@ -67,6 +67,9 @@ async fn creates_and_lists_draft_claims_in_case_order() {
             "version": 1,
             "created_by": "demo-investigator",
             "created_at": claim["created_at"].as_str().unwrap(),
+            "reviewed_by": null,
+            "reviewed_at": null,
+            "review_count": 0,
             "sources": [{"observation_id": source["observation_id"], "role": "supports", "revision": 0}],
         })
     );
