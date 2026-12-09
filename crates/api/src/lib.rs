@@ -15,6 +15,7 @@ use uuid::Uuid;
 
 mod ask;
 mod audit;
+mod authenticity;
 mod claims;
 mod complaints;
 mod corrections;
@@ -252,6 +253,10 @@ pub fn app(state: AppState) -> Router {
         )
         .route("/api/v1/cases/{id}/findings", get(findings::get_findings))
         .route("/api/v1/cases/{id}/gaps", get(gaps::get_gaps))
+        .route(
+            "/api/v1/cases/{id}/authenticity",
+            get(authenticity::get_authenticity),
+        )
         .route("/api/v1/cases/{id}/what-if", post(what_if::post_what_if))
         .route(
             "/api/v1/cases/{id}/independence",

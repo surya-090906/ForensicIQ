@@ -463,7 +463,7 @@ async fn persist(
     Ok(evidence)
 }
 
-fn format_from_filename(filename: &str) -> Result<Format, StatusCode> {
+pub(crate) fn format_from_filename(filename: &str) -> Result<Format, StatusCode> {
     if filename.is_empty()
         || filename.chars().count() > 120
         || filename
