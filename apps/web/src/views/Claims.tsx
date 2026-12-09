@@ -2,7 +2,9 @@ import { useEffect, useId, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { ApiError, getClaims, getClaimSource, revalidateClaim, reviewClaim } from '../api';
 import type { Claim, ClaimSource } from '../api';
+import { useLocale } from '../i18n/context';
 import { EmptyState, Feedback, ForbiddenState, LoadGate, useLoad } from '../ui';
+import type { DemoRole } from './Investigation';
 
 type CaseProps = { token: string; caseId: string };
 
@@ -13,9 +15,11 @@ const blockedReasons: ReadonlyMap<string, string> = new Map([
   ['missing_support', 'This observation claim has no supporting source.'],
 ]);
 
-export function ClaimsView({ token, caseId }: CaseProps) {
+export function ClaimsView({ token, caseId, role, setRole }: CaseProps & {
+  role: DemoRole; setRole: (role: DemoRole) => void;
+}) {
+  const { t } = useLocale();
   const [reload, setReload] = useState(0);
-  const [role, setRole] = useState('');
   const [savingClaim, setSavingClaim] = useState<string | null>(null);
   const refresh = () => setReload((version) => version + 1);
   const result = useLoad((signal) => getClaims(token, caseId, signal), [token, caseId, reload]);
@@ -25,12 +29,15 @@ export function ClaimsView({ token, caseId }: CaseProps) {
       {(claims) => claims.length === 0 ? <EmptyState title="No claims for this case." /> : (
         <>
           <div className="field">
-            <label htmlFor="claims-role">Demo token role</label>
+            <label htmlFor="claims-role">{t('role')}</label>
             <select id="claims-role" value={role} disabled={savingClaim !== null}
-              onChange={(event) => setRole(event.target.value)}>
-              <option value="">Select the role for your token</option>
-              <option value="investigator">Investigator</option>
-              <option value="reviewer">Reviewer</option>
+              onChange={(event) => {
+                const value = event.target.value;
+                setRole(value === 'investigator' || value === 'reviewer' ? value : '');
+              }}>
+              <option value="">{t('roleUnknown')}</option>
+              <option value="investigator">{t('investigator')}</option>
+              <option value="reviewer">{t('reviewer')}</option>
             </select>
           </div>
           <ul className="finding-list">

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { ApiError } from './api';
+import { useLocale } from './i18n/context';
 
 export type Load<T> =
   | { status: 'loading' }
@@ -102,26 +103,29 @@ export function LoadGate<T>({ result, label, rows, retryLabel = 'Retry', onRetry
   return <>{children(result.value)}</>;
 }
 
-const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeZone: 'UTC' });
-const dateTimeFormat = new Intl.DateTimeFormat(undefined, {
-  dateStyle: 'medium',
-  timeStyle: 'short',
-  timeZone: 'UTC',
-});
-
 export function CaseDate({ value, includeTime = false }: { value: string; includeTime?: boolean }) {
+  const { locale } = useLocale();
   const parsed = new Date(value);
   if (Number.isNaN(parsed.getTime())) return <span>{value}</span>;
-  const formatted = includeTime ? dateTimeFormat.format(parsed) : dateFormat.format(parsed);
+  const formatted = new Intl.DateTimeFormat(locale, {
+    dateStyle: 'medium', timeStyle: includeTime ? 'short' : undefined, timeZone: 'UTC',
+  }).format(parsed);
   return <time dateTime={value}>{formatted}</time>;
 }
 
-export function formatMinorUnits(amount: bigint, currency: string): string {
+export function formatMinorUnits(amount: bigint, currency: string, locale?: string): string {
   const digits = new Intl.NumberFormat('en', { style: 'currency', currency })
     .resolvedOptions().maximumFractionDigits ?? 2;
   const scale = 10n ** BigInt(digits);
   const magnitude = amount < 0n ? -amount : amount;
   const whole = magnitude / scale;
   const fraction = (magnitude % scale).toString().padStart(digits, '0');
+  if (locale) {
+    const formatter = new Intl.NumberFormat(locale, { style: 'currency', currency, currencyDisplay: 'code' });
+    const fractionFormat = new Intl.NumberFormat(locale, { useGrouping: false });
+    const signedWhole = amount < 0n ? (whole ? -whole : -0) : whole;
+    return formatter.formatToParts(signedWhole).map((part) => part.type === 'fraction'
+      ? Array.from(fraction, (digit) => fractionFormat.format(Number(digit))).join('') : part.value).join('');
+  }
   return `${currency} ${amount < 0n ? '-' : ''}${whole}${digits ? `.${fraction}` : ''}`;
 }

@@ -1,0 +1,29 @@
+import type { Page } from './routes';
+
+const paths: Record<Page | 'menu' | 'collapse' | 'voice' | 'search' | 'close', string> = {
+  home: 'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
+  cases: 'M3 7V5h7l2 2h9v12H3z',
+  evidence: 'M5 3h9l5 5v13H5z M14 3v6h5 M8 13h8 M8 17h8',
+  lookup: 'M10 3a7 7 0 1 0 0 14 7 7 0 1 0 0-14 M15 15l6 6',
+  graph: 'M4 4h5v5H4z M15 3h5v5h-5z M11 16h5v5h-5z M9 6h6 M7 9l5 7 M17 8l-3 8',
+  timeline: 'M4 5h16 M4 12h12 M4 19h8 M7 3v4 M13 10v4 M9 17v4',
+  findings: 'M9 3h6l1 3h4v15H4V6h4z M8 13l3 3 5-6',
+  claims: 'M4 4h16v12H9l-5 4z M8 8h8 M8 12h5',
+  ledger: 'M4 4h16v16H4z M4 9h16 M9 9v11 M4 14h16',
+  recovery: 'M4 16l6-6 4 4 6-8 M14 6h6v6',
+  assistant: 'M4 4h16v12h-8l-5 4v-4H4z M8 10h2m1 0h2m1 0h2',
+  playbooks: 'M3 5h5l4 2 4-2h5v14h-5l-4 2-4-2H3z M12 7v14',
+  settings: 'M4 6h16 M4 12h16 M4 18h16 M8 3v6 M16 9v6 M10 15v6',
+  menu: 'M4 6h16 M4 12h16 M4 18h16',
+  collapse: 'M3 4h18v16H3z M9 4v16 M16 9l-3 3 3 3',
+  voice: 'M9 5a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0z M5 10v1a7 7 0 0 0 14 0v-1 M12 18v3 M8 21h8',
+  search: 'M10 3a7 7 0 1 0 0 14 7 7 0 1 0 0-14 M15 15l6 6',
+  close: 'M6 6l12 12 M18 6L6 18',
+};
+
+export function Icon({ name }: { name: keyof typeof paths }) {
+  return <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none"
+    stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round">
+    <path d={paths[name]} />
+  </svg>;
+}
