@@ -550,3 +550,61 @@ export function transitionTask(token: string, caseId: string, id: string, action
 export function getHandover(token: string, caseId: string, signal: AbortSignal) {
   return request<Handover>(investigationPath(caseId, 'handover'), token, signal);
 }
+
+export type RequestStatus = 'draft' | 'pending_approval' | 'approved' | 'rejected'
+  | 'sent_mock' | 'acknowledged' | 'responded' | 'closed';
+
+export const recipientKinds = ['bank', 'telecom', 'platform', 'other'] as const;
+
+type RequestInput = {
+  recipient_kind: typeof recipientKinds[number];
+  recipient_name: string;
+  purpose: string;
+  legal_authority: string;
+  scope: string;
+  due_at: string;
+};
+
+export type EvidenceRequest = RequestInput & {
+  id: string;
+  status: RequestStatus;
+  overdue: boolean;
+  created_by: string;
+  approved_by: string | null;
+  decision_reason: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type RequestDetail = EvidenceRequest & {
+  events: {
+    sequence: number;
+    kind: Exclude<RequestStatus, 'draft' | 'pending_approval'> | 'created' | 'submitted';
+    actor_id: string;
+    detail: string;
+    created_at: string;
+  }[];
+};
+
+export type RequestTransition =
+  | { action: 'submit' | 'mock-send' | 'close' }
+  | { action: 'decision'; decision: 'approve' | 'reject'; reason: string }
+  | { action: 'acknowledge' | 'response'; note: string };
+
+export function listRequests(token: string, caseId: string, signal: AbortSignal) {
+  return request<{ items: EvidenceRequest[] }>(investigationPath(caseId, 'requests'), token, signal);
+}
+
+export function getRequest(token: string, caseId: string, id: string, signal: AbortSignal) {
+  return request<RequestDetail>(investigationPath(caseId, `requests/${encodeURIComponent(id)}`), token, signal);
+}
+
+export function createRequest(token: string, caseId: string, input: RequestInput, signal: AbortSignal) {
+  return request<EvidenceRequest>(investigationPath(caseId, 'requests'), token, signal, input);
+}
+
+export function transitionRequest(token: string, caseId: string, id: string, input: RequestTransition, signal: AbortSignal) {
+  const { action, ...payload } = input;
+  return request<void | { message: string }>(investigationPath(caseId, `requests/${encodeURIComponent(id)}/${action}`),
+    token, signal, Object.keys(payload).length ? payload : undefined, 'POST');
+}

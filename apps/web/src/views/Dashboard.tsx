@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import type { ReactNode } from 'react';
-import { getClaims, getFindings, getGaps, getHandover, getIdentifiers, getRecovery, getTransactions, listEvidence } from '../api';
+import { getClaims, getFindings, getGaps, getHandover, getIdentifiers, getRecovery, getTransactions, listEvidence, listRequests } from '../api';
 import { useLocale } from '../i18n/context';
 import type { Message } from '../i18n/messages';
 import { href } from '../shell/routes';
 import type { CasePage } from '../shell/routes';
 import { formatMinorUnits, isForbidden, useLoad } from '../ui';
 import type { Load } from '../ui';
+import { isOpenRequest } from './requestLogic';
 
 type Scope = { token: string; caseId: string };
 
@@ -53,6 +54,12 @@ export function Dashboard(scope: Scope) {
         retry={() => setTaskRevision((current) => current + 1)}>
         {({ open_tasks }) => count(title === 'openTasks' ? open_tasks.length : open_tasks.filter((task) => task.overdue).length)}
       </SummaryTile>)}
+    <Tile scope={scope} page="requests" title="requests" load={({ token, caseId }, signal) => listRequests(token, caseId, signal)}>
+      {({ items }) => <dl className="summary-breakdown">
+        <div><dt>{t('open')}</dt><dd>{number(items.filter((item) => isOpenRequest(item.status)).length)}</dd></div>
+        <div><dt>{t('overdue')}</dt><dd>{number(items.filter((item) => item.overdue).length)}</dd></div>
+      </dl>}
+    </Tile>
     <Tile scope={scope} page="evidence" title="evidence" load={({ token, caseId }, signal) => listEvidence(token, caseId, signal)}>
       {(items) => count(items.length, 200)}
     </Tile>

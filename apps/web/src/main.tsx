@@ -26,6 +26,7 @@ import { ManifestView } from './views/Manifest';
 import { CaseInvestigation } from './views/Investigation';
 import type { DemoRole } from './views/Investigation';
 import { TasksView } from './views/Tasks';
+import { RequestsView } from './views/Requests';
 import './styles.css';
 import './shell/shell.css';
 
@@ -219,6 +220,8 @@ function Shell({ preferences, changePreference, resetPreferences }: {
         {casePage === 'audit' && token && caseId && <AuditView key={caseId} token={token} caseId={caseId} />}
         {casePage === 'manifest' && token && caseId && <ManifestView key={caseId} token={token} caseId={caseId} />}
         {casePage === 'tasks' && token && caseId && <TasksView key={caseId} token={token} caseId={caseId} />}
+        {casePage === 'requests' && token && caseId && <RequestsView key={caseId} token={token} caseId={caseId}
+          role={role} setRole={setRole} />}
         {casePage === 'handover' && token && caseId && <HandoverView key={caseId} token={token} caseId={caseId} />}
         {casePage === 'gaps' && token && caseId && <GapsView key={caseId} token={token} caseId={caseId} />}
         {casePage === 'evidence' && token && caseId && (route.evidenceId

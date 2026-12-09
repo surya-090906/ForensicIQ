@@ -1,4 +1,4 @@
-export const casePages = ['evidence', 'lookup', 'graph', 'timeline', 'findings', 'claims', 'gaps', 'ledger', 'recovery', 'audit', 'manifest', 'tasks', 'handover'] as const;
+export const casePages = ['evidence', 'lookup', 'graph', 'timeline', 'findings', 'claims', 'gaps', 'ledger', 'recovery', 'audit', 'manifest', 'tasks', 'requests', 'handover'] as const;
 export type CasePage = typeof casePages[number];
 export type Page = CasePage | 'home' | 'cases' | 'assistant' | 'playbooks' | 'settings';
 export type Route = { page: Page; caseId?: string; evidenceId?: string; observationId?: string; subjectId?: string };
