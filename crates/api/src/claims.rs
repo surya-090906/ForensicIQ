@@ -9,7 +9,10 @@ use axum::{
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::{Actor, AppState, DEMO_ORGANIZATION, database_error, evidence::require_member};
+use crate::{
+    Actor, AppState, DEMO_ORGANIZATION, database_error, evidence::require_member,
+    what_if::Exclusions,
+};
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -490,4 +493,39 @@ async fn record_review(
     .bind(actor.id())
     .fetch_one(&mut **transaction)
     .await
+}
+
+#[derive(sqlx::FromRow)]
+pub(crate) struct ClaimSupport {
+    pub(crate) id: String,
+    pub(crate) proposition: String,
+    pub(crate) sources: i64,
+    pub(crate) supporting_sources: i64,
+}
+
+pub(crate) async fn load_claim_support(
+    db: &mut sqlx::SqliteConnection,
+    case_id: &str,
+    exclusions: &Exclusions,
+) -> Result<Vec<ClaimSupport>, StatusCode> {
+    sqlx::query_as(
+        "SELECT c.id, c.proposition, COUNT(o.id) AS sources,
+                COUNT(CASE WHEN s.role = 'supports' THEN o.id END) AS supporting_sources
+         FROM claims c
+         LEFT JOIN claim_sources s ON s.organization_id = c.organization_id
+           AND s.case_id = c.case_id AND s.claim_id = c.id
+         LEFT JOIN observations o ON o.organization_id = s.organization_id
+           AND o.case_id = s.case_id AND o.id = s.observation_id
+           AND o.evidence_id NOT IN (SELECT value FROM json_each(?3))
+           AND o.id NOT IN (SELECT value FROM json_each(?4))
+         WHERE c.organization_id = ?1 AND c.case_id = ?2
+         GROUP BY c.id ORDER BY c.id",
+    )
+    .bind(DEMO_ORGANIZATION)
+    .bind(case_id)
+    .bind(exclusions.evidence_json())
+    .bind(exclusions.observations_json())
+    .fetch_all(db)
+    .await
+    .map_err(database_error)
 }

@@ -11,6 +11,7 @@ use crate::{
     Actor, AppState, DEMO_ORGANIZATION, database_error,
     evidence::require_member,
     timeline::{Offset, ParsedTime, Precision, parse_timestamp},
+    what_if::Exclusions,
 };
 
 #[derive(Serialize)]
@@ -20,7 +21,7 @@ pub(crate) struct Timeline {
 
 #[derive(Serialize)]
 pub(crate) struct Event {
-    observation_id: String,
+    pub(crate) observation_id: String,
     pub(crate) evidence_id: String,
     locator: String,
     pub(crate) raw: String,
@@ -47,7 +48,7 @@ pub(crate) async fn get_timeline(
         .to_string();
     require_member(&state.pool, &case_id, &actor).await?;
 
-    let mut events = load_events(&state.pool, &case_id).await?;
+    let mut events = load_events(&state.pool, &case_id, &Exclusions::default()).await?;
     // The query supplies source order, which the stable sort preserves for ties.
     events.sort_by(|a, b| (a.utc.is_none(), &a.utc).cmp(&(b.utc.is_none(), &b.utc)));
     Ok(Json(Timeline { events }))
@@ -56,14 +57,19 @@ pub(crate) async fn get_timeline(
 pub(crate) async fn load_events<'e>(
     executor: impl SqliteExecutor<'e>,
     case_id: &str,
+    exclusions: &Exclusions,
 ) -> Result<Vec<Event>, StatusCode> {
     let observations = sqlx::query_as::<_, Observation>(
         "SELECT id AS observation_id, evidence_id, locator, content
          FROM observations WHERE organization_id = ? AND case_id = ?
+           AND evidence_id NOT IN (SELECT value FROM json_each(?))
+           AND id NOT IN (SELECT value FROM json_each(?))
          ORDER BY evidence_id, locator, id",
     )
     .bind(DEMO_ORGANIZATION)
     .bind(case_id)
+    .bind(exclusions.evidence_json())
+    .bind(exclusions.observations_json())
     .fetch_all(executor)
     .await
     .map_err(database_error)?;

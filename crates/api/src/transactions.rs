@@ -10,7 +10,10 @@ use serde::{Deserialize, Serialize};
 use sqlx::SqliteConnection;
 use uuid::Uuid;
 
-use crate::{Actor, AppState, DEMO_ORGANIZATION, database_error, evidence::require_member};
+use crate::{
+    Actor, AppState, DEMO_ORGANIZATION, database_error, evidence::require_member,
+    what_if::Exclusions,
+};
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -341,4 +344,32 @@ async fn load_sources(
     .bind(transaction_id)
     .fetch_all(db)
     .await
+}
+
+pub(crate) async fn source_counts(
+    db: &mut SqliteConnection,
+    case_id: &str,
+    exclusions: &Exclusions,
+) -> Result<Vec<(String, i64, i64)>, StatusCode> {
+    sqlx::query_as(
+        "SELECT t.id, COUNT(o.id), COUNT(DISTINCT e.sha256)
+         FROM transactions t
+         LEFT JOIN transaction_sources s ON s.organization_id = t.organization_id
+           AND s.case_id = t.case_id AND s.transaction_id = t.id
+         LEFT JOIN observations o ON o.organization_id = s.organization_id
+           AND o.case_id = s.case_id AND o.id = s.observation_id
+           AND o.evidence_id NOT IN (SELECT value FROM json_each(?3))
+           AND o.id NOT IN (SELECT value FROM json_each(?4))
+         LEFT JOIN evidence e ON e.organization_id = o.organization_id
+           AND e.case_id = o.case_id AND e.id = o.evidence_id
+         WHERE t.organization_id = ?1 AND t.case_id = ?2
+         GROUP BY t.id ORDER BY t.id",
+    )
+    .bind(DEMO_ORGANIZATION)
+    .bind(case_id)
+    .bind(exclusions.evidence_json())
+    .bind(exclusions.observations_json())
+    .fetch_all(db)
+    .await
+    .map_err(database_error)
 }
