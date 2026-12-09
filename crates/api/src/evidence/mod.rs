@@ -82,6 +82,7 @@ struct NewEvidence<'a> {
 
 enum PersistError {
     IdempotencyConflict,
+    Audit(StatusCode),
     Database,
 }
 
@@ -180,6 +181,10 @@ pub(crate) async fn ingest_evidence(
             }
             let evidence = load_evidence(&state.pool, &case_id, &evidence_id).await?;
             Ok((StatusCode::OK, Json(evidence)))
+        }
+        Err(PersistError::Audit(status)) => {
+            let _ = state.store.delete(storage_key.clone()).await;
+            Err(status)
         }
         Err(PersistError::Database) => {
             let _ = state.store.delete(storage_key.clone()).await;
@@ -428,6 +433,17 @@ async fn persist(
     .map_err(|_| PersistError::Database)?
     .ok_or(PersistError::Database)?;
 
+    crate::audit::record(
+        &mut transaction,
+        new.case_id,
+        actor.id(),
+        "evidence.ingested",
+        "evidence",
+        new.id,
+        &format!("sha256={}", new.sha256),
+    )
+    .await
+    .map_err(PersistError::Audit)?;
     transaction
         .commit()
         .await

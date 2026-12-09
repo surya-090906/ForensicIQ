@@ -159,6 +159,17 @@ pub(crate) async fn create_claim(
         .ok_or_else(invalid)?;
         sources.push(ClaimSourceWithRevision { source, revision });
     }
+    crate::audit::record(
+        &mut transaction,
+        &case_id,
+        actor.id(),
+        "claim.created",
+        "claim",
+        &id,
+        "",
+    )
+    .await
+    .map_err(IntoResponse::into_response)?;
     transaction.commit().await.map_err(db_error)?;
     Ok((
         StatusCode::CREATED,
@@ -353,6 +364,17 @@ pub(crate) async fn review_claim(
     .execute(&mut *transaction)
     .await
     .map_err(db_error)?;
+    crate::audit::record(
+        &mut transaction,
+        &case_id,
+        actor.id(),
+        "claim.reviewed",
+        "claim",
+        &claim_id,
+        &format!("decision={decision}"),
+    )
+    .await
+    .map_err(IntoResponse::into_response)?;
     transaction.commit().await.map_err(db_error)?;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -429,6 +451,17 @@ pub(crate) async fn revalidate_claim(
     )
     .await
     .map_err(db_error)?;
+    crate::audit::record(
+        &mut transaction,
+        &case_id,
+        actor.id(),
+        "claim.revalidated",
+        "claim",
+        &claim_id,
+        "",
+    )
+    .await
+    .map_err(IntoResponse::into_response)?;
     transaction.commit().await.map_err(db_error)?;
     Ok(StatusCode::NO_CONTENT)
 }

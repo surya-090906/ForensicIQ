@@ -14,6 +14,7 @@ use subtle::ConstantTimeEq;
 use uuid::Uuid;
 
 mod ask;
+mod audit;
 mod claims;
 mod corrections;
 mod evidence;
@@ -163,6 +164,8 @@ pub fn app(state: AppState) -> Router {
                 .layer(DefaultBodyLimit::max(16 * 1024)),
         )
         .route("/api/v1/cases/{id}", get(get_case))
+        .route("/api/v1/cases/{id}/audit", get(audit::list))
+        .route("/api/v1/cases/{id}/audit/verify", get(audit::verify))
         .route(
             "/api/v1/cases/{id}/evidence",
             get(evidence::list_evidence)
@@ -286,6 +289,16 @@ async fn create_case(
         .execute(&mut *transaction)
         .await
         .map_err(database_error)?;
+    crate::audit::record(
+        &mut transaction,
+        &id,
+        actor.id(),
+        "case.created",
+        "case",
+        &id,
+        "",
+    )
+    .await?;
     transaction.commit().await.map_err(database_error)?;
     Ok((StatusCode::CREATED, Json(case)))
 }
