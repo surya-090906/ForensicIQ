@@ -179,6 +179,10 @@ pub fn app(state: AppState) -> Router {
                 .layer(DefaultBodyLimit::max(32 * 1024)),
         )
         .route(
+            "/api/v1/cases/{id}/claims/{claim_id}/review",
+            post(claims::review_claim).layer(DefaultBodyLimit::max(32 * 1024)),
+        )
+        .route(
             "/api/v1/cases/{id}/observations/{observation_id}/corrections",
             post(corrections::correct_observation).layer(DefaultBodyLimit::max(128 * 1024)),
         )

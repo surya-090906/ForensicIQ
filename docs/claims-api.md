@@ -1,6 +1,6 @@
 # Claims API
 
-Both routes use `/api/v1/cases/{id}/claims` and send `Cache-Control: no-store`.
+Claim routes use `/api/v1/cases/{id}/claims` and send `Cache-Control: no-store`.
 They require a demo bearer token and membership in the case. Missing or invalid
 credentials return `401`. Non-members and unknown cases receive `404`.
 
@@ -21,6 +21,7 @@ Creation returns `201` with the saved claim and its sources.
 {"id":"<claim UUID>","proposition":"A note was supplied.","kind":"observation",
  "status":"draft","stale_reason":null,"version":1,"created_by":"demo-investigator",
  "created_at":"2026-01-01T00:00:00.000Z",
+ "reviewed_by":null,"reviewed_at":null,"review_count":0,
  "sources":[{"observation_id":"<observation UUID>","role":"supports","revision":0}]}
 ```
 
@@ -30,10 +31,36 @@ Investigators and assigned reviewers receive `200` with an array of claim
 objects ordered by `created_at`, then `id`, both ascending. Both routes order
 sources by `observation_id`. A case without claims returns an empty array.
 
-Each claim has status `draft` or `stale`. The `stale_reason` is null for a
-draft and contains the reason from the latest correction that affected a stale
-claim. Each source's `revision` is the latest observation revision, or 0 for
-an uncorrected observation.
+Each claim has status `draft`, `stale`, or `approved`. The `stale_reason`
+contains the latest correction reason for a stale claim and is null otherwise.
+Each source's `revision` is the latest observation revision, or 0 for an
+uncorrected observation. `reviewed_by` and `reviewed_at` describe the latest
+successful approval and are null until the first approval. `review_count`
+counts all recorded approvals and rejections.
+
+## POST claim review
+
+`POST /api/v1/cases/{id}/claims/{claim_id}/review` requires an assigned reviewer
+whose identity differs from the claim creator. Investigators with case
+membership and attempts to review one's own claim receive `403`. Non-members
+and claims missing from the case receive `404`.
+
+Send JSON with `decision` (`approve` or `reject`) and `reason` (1–500
+characters) in a body up to 32 KiB. Unknown fields and invalid values return
+`422`. Both decisions return `204` on success, increment the claim version, and
+append a review entry with its reason, actor, and timestamp. Approval sets the
+status to `approved` and records the current source revisions. Rejection sets
+the status to `draft` and clears the correction reason.
+
+Approval returns `409` with a `blocked_by` array containing every applicable
+code. The codes are `stale` for a stale claim, `source_revision_changed` when a
+source is newer than its revision at citation or last approval, and
+`missing_support` for an observation claim without a supporting source.
+A blocked approval leaves the claim and its review history unchanged.
+
+```json
+{"blocked_by":["stale","source_revision_changed"]}
+```
 
 ## POST observation correction
 
@@ -47,7 +74,8 @@ Send JSON with `content` (1–10,000 characters) and `reason` (1–500
 characters) in a body up to 128 KiB. Unknown fields and invalid lengths return
 `422`. Corrections preserve the original observation and append an immutable
 revision. In the same transaction, every citing claim becomes stale, gets the
-correction reason, and increments its version, including claims already stale.
+correction reason, and increments its version, including approved claims and
+claims already stale.
 
 The response is `201`, with affected claim IDs sorted by ID.
 
