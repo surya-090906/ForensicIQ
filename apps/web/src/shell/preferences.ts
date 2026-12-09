@@ -1,3 +1,9 @@
+import type { Language } from '../i18n/messages';
+
+export const themes = ['system', 'light', 'dark'] as const;
+type Theme = typeof themes[number];
+export type Preferences = { language: Language; theme: Theme; voice: boolean; speech: Language | '' };
+
 type Reader = Pick<Storage, 'getItem'>;
 type Writer = Pick<Storage, 'setItem'>;
 

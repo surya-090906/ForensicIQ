@@ -1,4 +1,4 @@
-import { StrictMode, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, StrictMode, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import { isVictimToken, listCases, normalizeToken } from './api';
@@ -9,35 +9,38 @@ import { Icon } from './shell/Icon';
 import { Navigation } from './shell/Navigation';
 import { navigationPages } from './shell/navGroups';
 import { Palette } from './shell/Palette';
-import { clearPreferences, preferenceKeys, readPreference, readSidebar, saveSidebar, writePreference } from './shell/preferences';
+import { clearPreferences, preferenceKeys, readPreference, readSidebar, saveSidebar, themes, writePreference } from './shell/preferences';
+import type { Preferences } from './shell/preferences';
 import { casePages, href, parseHash, searchHref } from './shell/routes';
 import type { Page, Route } from './shell/routes';
 import { ErrorState, useLoad } from './ui';
-import { Assistant } from './views/Assistant';
-import { AuditView } from './views/Audit';
-import { PlaybooksView } from './views/Playbooks';
-import { SettingsView, themes } from './views/Settings';
-import type { Preferences } from './views/Settings';
-import { Cases } from './views/Cases';
-import { Dashboard } from './views/Dashboard';
-import { GapsView } from './views/Gaps';
-import { WhatIfView } from './views/WhatIf';
-import { EvidenceSource, EvidenceView } from './views/Evidence';
-import { HandoverView } from './views/Handover';
-import { ManifestView } from './views/Manifest';
-import { CaseInvestigation } from './views/Investigation';
 import type { DemoRole } from './views/Investigation';
-import { TasksView } from './views/Tasks';
-import { RequestsView } from './views/Requests';
-import { SearchView } from './views/Search';
-import { ComplaintWizard } from './views/ComplaintWizard';
-import { Complaints } from './views/Complaints';
-import { VictimComplaints } from './views/VictimComplaints';
-import { VictimComplaintDetail } from './views/VictimComplaintDetail';
-import { VictimNotice } from './views/VictimNotice';
-import { VictimUpdates } from './views/VictimUpdates';
 import './styles.css';
 import './shell/shell.css';
+
+const Assistant = lazy(() => import('./views/Assistant').then((module) => ({ default: module.Assistant })));
+const AuditView = lazy(() => import('./views/Audit').then((module) => ({ default: module.AuditView })));
+const AuthenticityView = lazy(() => import('./views/Authenticity').then((module) => ({ default: module.AuthenticityView })));
+const PlaybooksView = lazy(() => import('./views/Playbooks').then((module) => ({ default: module.PlaybooksView })));
+const SettingsView = lazy(() => import('./views/Settings').then((module) => ({ default: module.SettingsView })));
+const Cases = lazy(() => import('./views/Cases').then((module) => ({ default: module.Cases })));
+const Dashboard = lazy(() => import('./views/Dashboard').then((module) => ({ default: module.Dashboard })));
+const GapsView = lazy(() => import('./views/Gaps').then((module) => ({ default: module.GapsView })));
+const WhatIfView = lazy(() => import('./views/WhatIf').then((module) => ({ default: module.WhatIfView })));
+const EvidenceSource = lazy(() => import('./views/Evidence').then((module) => ({ default: module.EvidenceSource })));
+const EvidenceView = lazy(() => import('./views/Evidence').then((module) => ({ default: module.EvidenceView })));
+const HandoverView = lazy(() => import('./views/Handover').then((module) => ({ default: module.HandoverView })));
+const ManifestView = lazy(() => import('./views/Manifest').then((module) => ({ default: module.ManifestView })));
+const CaseInvestigation = lazy(() => import('./views/Investigation').then((module) => ({ default: module.CaseInvestigation })));
+const TasksView = lazy(() => import('./views/Tasks').then((module) => ({ default: module.TasksView })));
+const RequestsView = lazy(() => import('./views/Requests').then((module) => ({ default: module.RequestsView })));
+const SearchView = lazy(() => import('./views/Search').then((module) => ({ default: module.SearchView })));
+const ComplaintWizard = lazy(() => import('./views/ComplaintWizard').then((module) => ({ default: module.ComplaintWizard })));
+const Complaints = lazy(() => import('./views/Complaints').then((module) => ({ default: module.Complaints })));
+const VictimComplaints = lazy(() => import('./views/VictimComplaints').then((module) => ({ default: module.VictimComplaints })));
+const VictimComplaintDetail = lazy(() => import('./views/VictimComplaintDetail').then((module) => ({ default: module.VictimComplaintDetail })));
+const VictimNotice = lazy(() => import('./views/VictimNotice').then((module) => ({ default: module.VictimNotice })));
+const VictimUpdates = lazy(() => import('./views/VictimUpdates').then((module) => ({ default: module.VictimUpdates })));
 
 const english = translator('en');
 const defaults: Preferences = { language: 'en', theme: 'system', voice: true, speech: '' };
@@ -89,7 +92,9 @@ function Shell({ preferences, changePreference, resetPreferences }: {
   const [drawer, setDrawer] = useState(false);
   const [palette, setPalette] = useState(false);
   const [assistant, setAssistant] = useState(false);
+  const [assistantVisited, setAssistantVisited] = useState(false);
   const [voiceRequest, setVoiceRequest] = useState(0);
+  const handledVoiceRequest = useRef(0);
   const [reload, setReload] = useState(0);
   const [searchVersion, setSearchVersion] = useState(0);
   const content = useRef<HTMLElement>(null);
@@ -110,6 +115,8 @@ function Shell({ preferences, changePreference, resetPreferences }: {
   const cases = useLoad((signal) => token && !victim ? listCases(token, signal) : Promise.resolve([]), [token, victim, reload]);
   const selected = cases.status === 'ready' ? cases.value.find((record) => record.id === caseId) : undefined;
   const assistantRoute = route.page === 'assistant';
+  const assistantVisible = assistantRoute || assistant;
+  if (assistantVisible && !assistantVisited) setAssistantVisited(true);
 
   useEffect(() => {
     if (victim && !requestedPortal) window.location.replace(href('victimNew'));
@@ -164,6 +171,7 @@ function Shell({ preferences, changePreference, resetPreferences }: {
     setAssistant(false);
     setPalette(false);
     setVoiceRequest(0);
+    handledVoiceRequest.current = 0;
   }
 
   function go(page: Page) {
@@ -186,6 +194,7 @@ function Shell({ preferences, changePreference, resetPreferences }: {
     ...(credential ? [{ label: t('disconnect'), keywords: english('disconnect'), run: disconnect }] : []),
   ];
   const pickCase = <p><a href={href('cases')}>{t('pickCase')}</a></p>;
+  const loadingView = <p className="muted" role="status">{t('loading')}</p>;
 
   return <div className={collapsed ? 'app-shell rail-collapsed' : 'app-shell'}>
     <a className="skip-link" href="#main-content" onClick={(event) => {
@@ -241,12 +250,13 @@ function Shell({ preferences, changePreference, resetPreferences }: {
       </header>
       <main id="main-content" tabIndex={-1} ref={content}>
         {!assistantRoute && <h1>{t(route.page)}</h1>}
-        {portal && <VictimNotice />}
+        {portal && <Suspense fallback={loadingView}><VictimNotice /></Suspense>}
         {!credential && route.page !== 'assistant' && route.page !== 'settings' && route.page !== 'playbooks'
           && <Connect onConnect={setCredential} />}
         {credential && !connected && identity.status === 'error' &&
           <ErrorState message={identity.message} retryLabel={t('retry')} onRetry={() => setConnectionRetry(connectionRetry + 1)} />}
         {portal && token && !victim && <p role="alert">{t('complaintForbidden')}</p>}
+        <Suspense fallback={loadingView}>
         {victim && token && route.page === 'victimNew' && <ComplaintWizard token={token} language={language} voice={voice}
           onLanguage={(value) => changePreference('language', value)} />}
         {victim && token && route.page === 'victimList' && <VictimComplaints token={token} />}
@@ -257,7 +267,9 @@ function Shell({ preferences, changePreference, resetPreferences }: {
           <p role="alert"><a href={href('cases')}>{t('failed')} {t('cases')}</a></p>}
         {route.page === 'cases' && token && <Cases token={token} cases={cases} selection={caseId}
           refresh={() => setReload((version) => version + 1)} onDisconnect={disconnect}
-          casePanel={(id) => <VictimUpdates key={id} token={token} caseId={id} role={role} setRole={setRole} />}
+          casePanel={(id) => <Suspense fallback={loadingView}>
+            <VictimUpdates key={id} token={token} caseId={id} role={role} setRole={setRole} />
+          </Suspense>}
           onSelect={(id) => { setLastCase(id); window.location.hash = href('cases', id); }} />}
         {route.page === 'complaints' && token && <Complaints token={token} role={role} setRole={setRole}
           onCase={(id) => { setReload((version) => version + 1); window.location.hash = href('cases', id); }} />}
@@ -276,6 +288,8 @@ function Shell({ preferences, changePreference, resetPreferences }: {
           role={role} setRole={setRole} />}
         {casePage === 'handover' && token && caseId && <HandoverView key={caseId} token={token} caseId={caseId} />}
         {casePage === 'gaps' && token && caseId && <GapsView key={caseId} token={token} caseId={caseId} />}
+        {casePage === 'authenticity' && token && (caseId
+          ? <AuthenticityView key={caseId} token={token} caseId={caseId} /> : pickCase)}
         {casePage === 'what-if' && token && caseId && <WhatIfView
           key={JSON.stringify([caseId, route.evidenceId, route.observationId])} token={token} caseId={caseId}
           evidenceId={route.evidenceId} observationId={route.observationId} />}
@@ -287,16 +301,22 @@ function Shell({ preferences, changePreference, resetPreferences }: {
           ? <EvidenceSource key={`${caseId}/${route.evidenceId}`} token={token} caseId={caseId}
             evidenceId={route.evidenceId} observationId={route.observationId} />
           : <EvidenceView key={caseId} token={token} caseId={caseId} role={role} setRole={setRole} />)}
-        {token && caseId && <CaseInvestigation key={caseId} token={token} caseId={caseId}
-          page={casePage} subjectId={route.subjectId} role={role} setRole={setRole} />}
-        <Dialog open={assistantRoute || assistant} inline={assistantRoute} label={t('assistant')}
-          className={assistantRoute ? 'assistant-page' : 'assistant-drawer'} onClose={() => setAssistant(false)}>
-          <Assistant key={`${Boolean(token)}:${caseId ?? ''}`} token={token} caseId={caseId}
-            visible={assistantRoute || assistant} docked={!assistantRoute} voiceRequest={voiceRequest}
-            voiceEnabled={voice} speechLocale={languages[speech || language].locale}
-            onClose={() => setAssistant(false)} onNavigate={go} />
-        </Dialog>
         </>}
+        </Suspense>
+        {!portal && token && caseId && <Suspense fallback={loadingView}>
+          <CaseInvestigation key={caseId} token={token} caseId={caseId}
+            page={casePage} subjectId={route.subjectId} role={role} setRole={setRole} />
+        </Suspense>}
+        {!portal && <Dialog open={assistantVisible} inline={assistantRoute} label={t('assistant')}
+          className={assistantRoute ? 'assistant-page' : 'assistant-drawer'} onClose={() => setAssistant(false)}>
+          <Suspense fallback={loadingView}>
+            {assistantVisited && <Assistant key={`${Boolean(token)}:${caseId ?? ''}`} token={token} caseId={caseId}
+              visible={assistantVisible} docked={!assistantRoute} voiceRequest={voiceRequest}
+              handledVoiceRequest={handledVoiceRequest}
+              voiceEnabled={voice} speechLocale={languages[speech || language].locale}
+              onClose={() => setAssistant(false)} onNavigate={go} />}
+          </Suspense>
+        </Dialog>}
       </main>
       {!assistantRoute && !portal && <button type="button" className="ask-fab" onClick={() => openAssistant()}>
         <Icon name="assistant" />{t('assistant')}

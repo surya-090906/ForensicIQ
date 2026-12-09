@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import type { ReactNode } from 'react';
-import { getClaims, getFindings, getGaps, getHandover, getIdentifiers, getRecovery, getTransactions, listEvidence, listRequests } from '../api';
+import { getAuthenticity, getClaims, getFindings, getGaps, getHandover, getIdentifiers, getRecovery, getTransactions, listEvidence, listRequests } from '../api';
 import { useLocale } from '../i18n/context';
 import type { Message } from '../i18n/messages';
 import { href } from '../shell/routes';
 import type { CasePage } from '../shell/routes';
 import { formatMinorUnits, isForbidden, useLoad } from '../ui';
 import type { Load } from '../ui';
+import { needsAuthenticityReview } from './authenticityLogic';
 import { isOpenRequest } from './requestLogic';
 
 type Scope = { token: string; caseId: string };
@@ -71,6 +72,12 @@ export function Dashboard(scope: Scope) {
     </Tile>
     <Tile scope={scope} page="gaps" title="openGaps" load={({ token, caseId }, signal) => getGaps(token, caseId, signal)}>
       {({ gaps }) => count(gaps.length)}
+    </Tile>
+    <Tile scope={scope} page="authenticity" title="authenticityReviewItems" load={({ token, caseId }, signal) => getAuthenticity(token, caseId, signal)}>
+      {({ items, truncated }) => <>
+        {count(items.filter(needsAuthenticityReview).length)}
+        {truncated && <p className="view-note">{t('authenticityTruncated')}</p>}
+      </>}
     </Tile>
     <Tile scope={scope} page="claims" title="claims" load={({ token, caseId }, signal) => getClaims(token, caseId, signal)}>
       {(claims) => <dl className="summary-breakdown">{(['draft', 'stale', 'approved'] as const).map((status) =>

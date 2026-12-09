@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { FormEvent } from 'react';
+import type { FormEvent, RefObject } from 'react';
 import { ApiError, askCase } from '../api';
 import type { Answer } from '../api';
 import { useLocale } from '../i18n/context';
@@ -13,8 +13,9 @@ const limit = 500;
 
 type Turn = { question: string; reply?: Answer; error?: Message };
 
-export function Assistant({ token, caseId, visible, docked, voiceRequest, voiceEnabled, speechLocale, onClose, onNavigate }: {
+export function Assistant({ token, caseId, visible, docked, voiceRequest, handledVoiceRequest, voiceEnabled, speechLocale, onClose, onNavigate }: {
   token: string; caseId?: string; visible: boolean; docked: boolean; voiceRequest: number;
+  handledVoiceRequest: RefObject<number>;
   voiceEnabled: boolean; speechLocale: string;
   onClose: () => void; onNavigate: (page: CasePage) => void;
 }) {
@@ -25,7 +26,6 @@ export function Assistant({ token, caseId, visible, docked, voiceRequest, voiceE
   const pending = useRef<AbortController | null>(null);
   const questionInput = useRef<HTMLTextAreaElement>(null);
   const transcript = useRef<HTMLOListElement>(null);
-  const previousRequest = useRef(voiceRequest);
 
   const voice = useVoice(speechLocale, (text) => {
     const command = voiceCommand(text);
@@ -41,9 +41,12 @@ export function Assistant({ token, caseId, visible, docked, voiceRequest, voiceE
   useEffect(() => () => pending.current?.abort(), []);
   useEffect(() => { if (!visible || !voiceEnabled) voice.stop(); }, [visible, voiceEnabled, speechLocale]);
   useEffect(() => {
-    if (voiceRequest === previousRequest.current || !visible) return;
-    previousRequest.current = voiceRequest;
-    if (voiceEnabled && token && caseId && voice.canDictate) voice.dictate();
+    if (voiceRequest === handledVoiceRequest.current || !visible) return;
+    const start = window.setTimeout(() => {
+      handledVoiceRequest.current = voiceRequest;
+      if (voiceEnabled && token && caseId && voice.canDictate) voice.dictate();
+    }, 0);
+    return () => window.clearTimeout(start);
   }, [visible, voiceRequest]);
   useEffect(() => {
     if (visible && transcript.current) transcript.current.scrollTop = transcript.current.scrollHeight;

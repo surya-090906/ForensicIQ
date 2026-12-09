@@ -546,6 +546,27 @@ export function getGaps(token: string, caseId: string, signal: AbortSignal) {
   return request<{ gaps: Gap[] }>(investigationPath(caseId, 'gaps'), token, signal);
 }
 
+export interface AuthenticityItem {
+  evidence_id: string;
+  filename: string;
+  status: 'unresolved';
+  status_note: string;
+  exact_duplicate_of: string[];
+  near_duplicates: { evidence_id: string; similarity: number }[];
+  format_checks: {
+    check: 'extension_vs_media_type' | 'parse_status' | 'size_vs_observation_count' | 'custody_events';
+    result: 'ok' | 'attention';
+    detail: string;
+  }[];
+  review_prompts: string[];
+}
+
+export function getAuthenticity(token: string, caseId: string, signal: AbortSignal) {
+  return request<{ items: AuthenticityItem[]; truncated: boolean; limitations: string }>(
+    investigationPath(caseId, 'authenticity'), token, signal,
+  );
+}
+
 export function getIndependence(token: string, caseId: string, signal: AbortSignal) {
   return request<{ groups: IndependenceGroup[]; independent_group_count: number; limitations: string }>(
     investigationPath(caseId, 'independence'), token, signal,

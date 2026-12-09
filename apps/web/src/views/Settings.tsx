@@ -1,12 +1,8 @@
 import { useState } from 'react';
 import { useLocale } from '../i18n/context';
 import { isLanguage, languages } from '../i18n/messages';
-import type { Language } from '../i18n/messages';
-
-export const themes = ['system', 'light', 'dark'] as const;
-export type Theme = typeof themes[number];
-
-export type Preferences = { language: Language; theme: Theme; voice: boolean; speech: Language | '' };
+import { themes } from '../shell/preferences';
+import type { Preferences } from '../shell/preferences';
 
 export function SettingsView({ preferences, onChange, onClear }: {
   preferences: Preferences;
