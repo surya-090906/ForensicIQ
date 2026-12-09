@@ -65,9 +65,22 @@ New-Item -ItemType Directory -Force data/training | Out-Null
 cargo run --locked -p forensiciq-training-data -- data/training/forensiciq-synthetic.jsonl
 ```
 
-For a future LoRA run, upload that JSONL as a private Kaggle Dataset, attach it
-to the notebook, and train only rows with `split == "train"`. Keep validation and
-test rows separate. `data/` is ignored by Git.
+## Generate the QLoRA corpus
+
+Use a new output directory under the ignored `training/data/` path.
+
+```powershell
+cargo run --locked -p forensiciq-training-data -- generate --seed 42 --cases 100 --out training/data/qlora
+```
+
+The generator deduplicates records before assigning whole synthetic case
+families to train, validation, and test in roughly 70/15/15 proportions.
+`manifest.json` records the seed, row counts, family IDs, and split checksums.
+Manually upload all four files as a **private Kaggle Dataset**. Attach it to
+[`lora-experiment.ipynb`](../training/notebooks/lora-experiment.ipynb) with
+**Add Input**, set `DATA` to the attached directory and select a T4 GPU.
+Use the held-out test verdict in `/kaggle/working/metadata.json` to check for
+regressions before using the saved adapter.
 
 ## Training and local runtime
 
