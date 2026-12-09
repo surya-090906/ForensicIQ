@@ -5,6 +5,32 @@ workflow is to trace a finding to exact sources and see which conclusions need
 another review when a source is corrected. See the [blueprint review and build
 plan](docs/engineering-plan.md) for scope, research, and acceptance criteria.
 
+## What is in the application
+
+Everything below is implemented against synthetic data and covered by tests and CI
+(including a smoke job that starts the real server). Each area has a short API
+document in `docs/`.
+
+| Area | What it does | Docs |
+| --- | --- | --- |
+| Evidence passport | Original bytes, SHA-256, custody events, locator-backed observations | `docs/engineering-plan.md` |
+| Investigation | Typed identifier lookup, source-linked graph, timeline that keeps unknown offsets unknown, findings, case search | `docs/investigation-api.md`, `docs/search-api.md`, `docs/timeline-semantics.md` |
+| Claims and review | Source-linked claims, corrections that mark dependents stale, reviewer approval gate, revalidation | `docs/claims-api.md` |
+| Money | Canonical transactions (duplicate receipts do not duplicate loss), recovery tracker with hold kept separate from refund | `docs/transactions-api.md`, `docs/recovery-api.md` |
+| Trust | Hash-chained audit trail, verified manifest and section 63 draft, independence and gap rules, authenticity review, read-only what-if | `docs/audit-trail.md`, `docs/manifest-certificate.md`, `docs/independence-gaps-api.md`, `docs/authenticity-api.md`, `docs/what-if-api.md` |
+| Operations | Tasks with deadlines, handover package, institution requests (simulated sending only) | `docs/tasks-handover-api.md`, `docs/institution-requests-api.md` |
+| Victim portal | Guided complaint intake, reviewer-approved updates; points to 1930 and cybercrime.gov.in and never files official reports | `docs/victim-portal-api.md` |
+| Assistant | Optional model drafts (local or opt-in hosted for synthetic data) with deterministic fallback; multilingual UI (8 languages, translations need native review) and browser voice input | `docs/model-adapter.md` |
+
+Run the offline acceptance story with
+`cargo test -p forensiciq-api --test demo_flow` or seed a running API with
+`scripts/demo.ps1` (see `docs/demo.md`). Planned work and the research behind it are
+in `docs/feature-roadmap.md`.
+
+Limits: demo bearer tokens are not production identity, results on synthetic data are
+not accuracy metrics, and nothing here is legal advice or a court-admissibility
+certification.
+
 ## Model development
 
 See [Kaggle and Hugging Face setup](docs/model-development.md) for credential
