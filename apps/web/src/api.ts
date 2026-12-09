@@ -170,6 +170,46 @@ export interface RecoverySummary {
   totals_by_currency: Record<string, RecoveryTotals>;
 }
 
+export const taskStatuses = ['open', 'done', 'cancelled'] as const;
+export const taskAssignees = { 'demo-investigator': 'investigator', 'demo-reviewer': 'reviewer' } as const;
+export type TaskStatus = typeof taskStatuses[number];
+export type TaskAssignee = keyof typeof taskAssignees;
+
+export interface TaskInput {
+  title: string;
+  detail?: string;
+  due_at?: string;
+  assignee_id?: TaskAssignee;
+  depends_on_task_id?: string;
+}
+
+export interface Task {
+  id: string;
+  title: string;
+  detail: string | null;
+  status: TaskStatus;
+  due_at: string | null;
+  assignee_id: TaskAssignee | null;
+  depends_on_task_id: string | null;
+  created_by: string;
+  created_at: string;
+  completed_at: string | null;
+}
+
+export interface Handover {
+  case: Pick<CaseRecord, 'id' | 'title' | 'purpose'>;
+  generated_at: string;
+  evidence_count: number;
+  observation_count: number;
+  claims: Record<Claim['status'], number>;
+  stale_claims: Pick<Claim, 'id' | 'proposition' | 'stale_reason'>[];
+  open_tasks: (Task & { overdue: boolean })[];
+  open_reconciliation_exceptions: Ledger['open_exceptions'];
+  recovery: RecoverySummary['totals_by_currency'];
+  audit: { last_sequence: number; chain_valid: boolean };
+  unresolved_notes: [];
+}
+
 export class ApiError extends Error {
   readonly status?: number;
   readonly blockedBy: string[];
@@ -215,7 +255,9 @@ function statusMessage(status: number, path: string): string {
   }
 }
 
-async function request<T>(path: string, token: string, signal: AbortSignal, input?: object): Promise<T> {
+async function request<T>(
+  path: string, token: string, signal: AbortSignal, input?: object, method = input ? 'POST' : 'GET',
+): Promise<T> {
   const normalizedToken = normalizeToken(token);
   let headers: Headers;
   try {
@@ -228,7 +270,7 @@ async function request<T>(path: string, token: string, signal: AbortSignal, inpu
   let response: Response;
   try {
     response = await fetch(path, {
-      method: input ? 'POST' : 'GET',
+      method,
       headers,
       body: input ? JSON.stringify(input) : undefined,
       cache: 'no-store',
@@ -242,10 +284,12 @@ async function request<T>(path: string, token: string, signal: AbortSignal, inpu
 
   if (!response.ok) {
     let blockedBy: string[] = [];
-    if (response.status === 409 && path.endsWith('/review')) {
+    if (response.status === 409 && (path.endsWith('/review') || path.endsWith('/complete'))) {
       const body = await response.json().catch(() => null) as { blocked_by?: unknown } | null;
       if (Array.isArray(body?.blocked_by)) {
         blockedBy = body.blocked_by.filter((code): code is string => typeof code === 'string');
+      } else if (typeof body?.blocked_by === 'string') {
+        blockedBy = [body.blocked_by];
       }
     }
     const message = response.status === 409 && path.endsWith('/revalidate')
@@ -392,4 +436,26 @@ export function getTransactions(token: string, caseId: string, signal: AbortSign
 
 export function getRecovery(token: string, caseId: string, signal: AbortSignal) {
   return request<RecoverySummary>(investigationPath(caseId, 'recovery'), token, signal);
+}
+
+export function listTasks(token: string, caseId: string, filters: {
+  status: TaskStatus | ''; assignee: TaskAssignee | '';
+}, signal: AbortSignal) {
+  const search = new URLSearchParams();
+  if (filters.status) search.set('status', filters.status);
+  if (filters.assignee) search.set('assignee', filters.assignee);
+  return request<{ items: Task[] }>(investigationPath(caseId, 'tasks', search.toString()), token, signal);
+}
+
+export function createTask(token: string, caseId: string, input: TaskInput, signal: AbortSignal) {
+  return request<Task>(investigationPath(caseId, 'tasks'), token, signal, input);
+}
+
+export function transitionTask(token: string, caseId: string, id: string, action: 'complete' | 'cancel', signal: AbortSignal) {
+  return request<void>(investigationPath(caseId, `tasks/${encodeURIComponent(id)}/${action}`),
+    token, signal, undefined, 'POST');
+}
+
+export function getHandover(token: string, caseId: string, signal: AbortSignal) {
+  return request<Handover>(investigationPath(caseId, 'handover'), token, signal);
 }

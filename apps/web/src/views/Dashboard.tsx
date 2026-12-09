@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import type { ReactNode } from 'react';
-import { getClaims, getFindings, getIdentifiers, getRecovery, getTransactions, listEvidence } from '../api';
+import { getClaims, getFindings, getHandover, getIdentifiers, getRecovery, getTransactions, listEvidence } from '../api';
 import { useLocale } from '../i18n/context';
 import type { Message } from '../i18n/messages';
 import { href } from '../shell/routes';
 import type { CasePage } from '../shell/routes';
 import { formatMinorUnits, isForbidden, useLoad } from '../ui';
+import type { Load } from '../ui';
 
 type Scope = { token: string; caseId: string };
 
@@ -13,15 +14,22 @@ function Tile<T>({ scope, page, title, load, children }: {
   scope: Scope; page: CasePage; title: Message; load: (scope: Scope, signal: AbortSignal) => Promise<T>;
   children: (value: T) => ReactNode;
 }) {
-  const { t } = useLocale();
   const [reload, setReload] = useState(0);
   const result = useLoad((signal) => load(scope, signal), [scope.token, scope.caseId, reload]);
+  return <SummaryTile {...{ scope, page, title, result }} retry={() => setReload(reload + 1)}>{children}</SummaryTile>;
+}
+
+function SummaryTile<T>({ scope, page, title, result, retry, children }: {
+  scope: Scope; page: CasePage; title: Message; result: Load<T>; retry: () => void;
+  children: (value: T) => ReactNode;
+}) {
+  const { t } = useLocale();
   return <section className="panel summary-tile">
     <h2><a href={href(page, scope.caseId)}>{t(title)}</a></h2>
     {result.status === 'loading' ? <p role="status">{t('loading')}</p>
       : result.status === 'error' ? <>
         <p role="alert">{t(isForbidden(result) ? 'forbidden' : 'failed')}</p>
-        <button className="secondary" onClick={() => setReload(reload + 1)}>{t('retry')}</button>
+        <button className="secondary" onClick={retry}>{t('retry')}</button>
       </> : children(result.value)}
   </section>;
 }
@@ -33,10 +41,18 @@ const metrics = [
 
 export function Dashboard(scope: Scope) {
   const { t, number, locale } = useLocale();
+  const [taskRevision, setTaskRevision] = useState(0);
+  const handover = useLoad((signal) => getHandover(scope.token, scope.caseId, signal),
+    [scope.token, scope.caseId, taskRevision]);
   const count = (value: number, limit?: number) =>
     <p className="summary-count">{number(value)}{value === limit && '+'}</p>;
 
   return <div className="summary-grid">
+    {(['openTasks', 'overdueTasks'] as const).map((title) =>
+      <SummaryTile key={title} scope={scope} page="tasks" title={title} result={handover}
+        retry={() => setTaskRevision((current) => current + 1)}>
+        {({ open_tasks }) => count(title === 'openTasks' ? open_tasks.length : open_tasks.filter((task) => task.overdue).length)}
+      </SummaryTile>)}
     <Tile scope={scope} page="evidence" title="evidence" load={({ token, caseId }, signal) => listEvidence(token, caseId, signal)}>
       {(items) => count(items.length, 200)}
     </Tile>

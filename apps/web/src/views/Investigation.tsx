@@ -17,7 +17,7 @@ export type DemoRole = '' | 'investigator' | 'reviewer';
 export function CaseInvestigation({ token, caseId, page, role, setRole }: {
   token: string; caseId: string; page?: CasePage; role: DemoRole; setRole: (role: DemoRole) => void;
 }) {
-  const active = page === 'evidence' || page === 'audit' ? undefined : page;
+  const active = page === 'claims' || (page && page in views) ? page as ViewPage : undefined;
   const [visited, setVisited] = useState<ReadonlySet<ViewPage>>(() => new Set());
   if (active && !visited.has(active)) setVisited(new Set([...visited, active]));
 
