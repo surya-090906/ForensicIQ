@@ -1,0 +1,90 @@
+# Investigation views: API contract (increment 4)
+
+Contract the Rust API and the React workspace both build against. All routes are
+`GET`, scoped by organization and case exactly like the evidence routes
+(investigator and assigned reviewer may read; non-members get `404`), and send
+`Cache-Control: no-store`. Every item links back to evidence through
+`evidence_id`, `observation_id` and `locator`, so a reviewer can open the source.
+
+Nothing here asserts identity or guilt. A shared identifier is a *lead*; two
+nodes are never merged into one person.
+
+## Identifier extraction (storage)
+
+Migration `0004` adds `identifiers`, populated at ingest from each observation's
+`content` using validated parsers, not a model.
+
+| `kind` | `normalized` form | Notes |
+| --- | --- | --- |
+| `email` | lowercased address | |
+| `phone` | digits with leading `+` when present | no country inference |
+| `ipv4` | dotted quad | each octet 0-255; no private-range judgement |
+| `url` | scheme and host lowercased, rest verbatim | |
+| `timestamp` | see timeline | raw text kept in `raw` |
+
+Columns: `organization_id, case_id, id, evidence_id, observation_id, locator,
+kind, raw, normalized, extractor_version`. Composite foreign keys keep every row
+in its own case. Re-ingesting never rewrites existing rows.
+
+## Routes
+
+### `GET /api/v1/cases/{case_id}/identifiers?kind=&value=`
+
+Typed exact lookup. `value` matches `normalized` exactly (after the same
+normalization); `kind` is required whenever `value` is present, otherwise `400`.
+Unknown `kind` is `400`. Returns `{ "items": [Identifier] }` ordered by
+`kind, normalized, evidence_id, locator`, at most 500 items.
+
+```json
+{ "id": "…", "kind": "email", "raw": "A@Example.com", "normalized": "a@example.com",
+  "evidence_id": "…", "observation_id": "…", "locator": "row:4" }
+```
+
+### `GET /api/v1/cases/{case_id}/graph`
+
+Source-linked projection derived from `identifiers`; never authoritative.
+
+```json
+{ "nodes": [{ "id": "evidence:…", "kind": "evidence", "label": "receipt.csv" },
+            { "id": "identifier:email:a@example.com", "kind": "identifier", "label": "a@example.com",
+              "shared": true }],
+  "edges": [{ "source": "evidence:…", "target": "identifier:email:a@example.com",
+              "observation_id": "…", "locator": "row:4" }] }
+```
+
+`shared` is true when the identifier appears in two or more evidence items. There
+are no person nodes.
+
+### `GET /api/v1/cases/{case_id}/timeline`
+
+```json
+{ "events": [{ "observation_id": "…", "evidence_id": "…", "locator": "row:2",
+               "raw": "2026-03-01 10:15:00", "utc": null,
+               "offset": "unknown", "precision": "second" }] }
+```
+
+`utc` is an RFC 3339 string only when the raw text carries an explicit offset or
+`Z`; otherwise `utc` is `null` and `offset` is `"unknown"`. Unknown stays
+unknown: no local-time guess, and unknown-offset events are never ordered against
+known ones. `precision` is `second`, `minute`, or `day`. Events are listed in a
+stable order (known `utc` ascending, then unknown by `evidence_id, locator`).
+
+### `GET /api/v1/cases/{case_id}/findings`
+
+Basic rule output, each with limitations and a review status.
+
+```json
+{ "findings": [{ "rule_id": "shared-identifier", "summary": "a@example.com appears in 2 evidence items",
+                 "observed": ["a@example.com"], "evidence_ids": ["…", "…"],
+                 "limitations": "A shared identifier does not show common ownership.",
+                 "review_status": "unreviewed" }] }
+```
+
+Initial rules: `shared-identifier` (same typed value in two or more evidence
+items) and `timestamp-offset-unknown` (events whose offset is unknown).
+
+## Web workspace
+
+Case workspace gains Lookup, Graph and Timeline views over these routes with
+loading, empty, error and forbidden states. The graph is a plain accessible
+list/SVG; heavier libraries wait until the data is real.
