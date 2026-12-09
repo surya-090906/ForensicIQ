@@ -182,10 +182,22 @@ fn parse_csv_records(input: &str) -> Result<Vec<Vec<String>>, String> {
             }
             continue;
         }
+        if quoted && !matches!(character, ',' | '\r' | '\n') {
+            return Err(format!(
+                "unexpected character after a closing quote in record {}",
+                records.len() + 1
+            ));
+        }
         match character {
             '"' if field.is_empty() && !quoted => {
                 in_quotes = true;
                 quoted = true;
+            }
+            '"' => {
+                return Err(format!(
+                    "unexpected quote in unquoted field in record {}",
+                    records.len() + 1
+                ));
             }
             ',' => {
                 record.push(std::mem::take(&mut field));
@@ -245,6 +257,13 @@ mod tests {
             parse_csv("id, \n1,2\n").unwrap_err(),
             "header column 2 is empty"
         );
+    }
+
+    #[test]
+    fn csv_rejects_characters_around_quotes_in_wrong_positions() {
+        assert!(parse_csv("id\n\"a\"b\n").is_err());
+        assert!(parse_csv("id\nab\"c\n").is_err());
+        assert!(parse_csv("id\n\"unterminated\n").is_err());
     }
 
     #[test]

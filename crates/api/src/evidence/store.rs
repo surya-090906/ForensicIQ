@@ -35,8 +35,14 @@ impl EvidenceStore for FsEvidenceStore {
                 .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "invalid key"))?;
             tokio::fs::create_dir_all(parent).await?;
             let staged = path.with_extension("partial");
-            tokio::fs::write(&staged, bytes).await?;
-            tokio::fs::rename(&staged, &path).await?;
+            if let Err(error) = tokio::fs::write(&staged, bytes).await {
+                let _ = tokio::fs::remove_file(&staged).await;
+                return Err(error);
+            }
+            if let Err(error) = tokio::fs::rename(&staged, &path).await {
+                let _ = tokio::fs::remove_file(&staged).await;
+                return Err(error);
+            }
             Ok(())
         })
     }
