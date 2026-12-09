@@ -13,6 +13,10 @@ use sqlx::SqlitePool;
 use subtle::ConstantTimeEq;
 use uuid::Uuid;
 
+mod evidence;
+
+pub use evidence::{EvidenceStore, FsEvidenceStore, StoreFuture};
+
 const DEMO_ORGANIZATION: &str = "forensiciq-demo";
 
 pub struct DemoCredentials {
@@ -41,13 +45,27 @@ impl DemoCredentials {
 pub struct AppState {
     pool: SqlitePool,
     credentials: Arc<DemoCredentials>,
+    store: Arc<dyn EvidenceStore>,
 }
 
 impl AppState {
     pub fn new(pool: SqlitePool, credentials: DemoCredentials) -> Self {
+        Self::new_with_store(
+            pool,
+            credentials,
+            Arc::new(FsEvidenceStore::new("data/evidence")),
+        )
+    }
+
+    pub fn new_with_store(
+        pool: SqlitePool,
+        credentials: DemoCredentials,
+        store: Arc<dyn EvidenceStore>,
+    ) -> Self {
         Self {
             pool,
             credentials: Arc::new(credentials),
+            store,
         }
     }
 }

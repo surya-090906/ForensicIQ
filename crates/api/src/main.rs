@@ -1,6 +1,6 @@
-use std::{env, error::Error};
+use std::{env, error::Error, sync::Arc};
 
-use forensiciq_api::{AppState, DemoCredentials, app, migrate};
+use forensiciq_api::{AppState, DemoCredentials, FsEvidenceStore, app, migrate};
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePoolOptions};
 
 #[tokio::main]
@@ -19,8 +19,15 @@ async fn main() -> Result<(), Box<dyn Error>> {
         )
         .await?;
     migrate(&pool).await?;
+    let evidence_dir =
+        env::var("FORENSICIQ_EVIDENCE_DIR").unwrap_or_else(|_| "data/evidence".to_owned());
+    let store = Arc::new(FsEvidenceStore::new(evidence_dir));
     let listener = tokio::net::TcpListener::bind("127.0.0.1:3000").await?;
     println!("ForensicIQ synthetic demo listening on http://127.0.0.1:3000");
-    axum::serve(listener, app(AppState::new(pool, credentials))).await?;
+    axum::serve(
+        listener,
+        app(AppState::new_with_store(pool, credentials, store)),
+    )
+    .await?;
     Ok(())
 }
