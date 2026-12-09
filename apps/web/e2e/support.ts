@@ -32,8 +32,8 @@ export async function seedCase(request: APIRequestContext) {
     expect(uploaded.status(), `Upload ${filename}`).toBe(201);
     const { id: evidenceId } = await uploaded.json() as { id: string };
     // The ingest response omits observations; they come from the detail route.
-    const detail = await request.get(`/evidence/`, { headers });
-    expect(detail.status(), `Read `).toBe(200);
+    const detail = await request.get(`${path}/evidence/${evidenceId}`, { headers });
+    expect(detail.status(), `Read ${filename}`).toBe(200);
     const evidence = await detail.json() as { id: string; observations: { id: string; locator: string }[] };
     if (filename === 'bank-statement.csv') bankId = evidence.id;
     if (filename.startsWith('receipt')) {
