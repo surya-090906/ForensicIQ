@@ -26,6 +26,7 @@ mod independence;
 mod manifest;
 pub mod model;
 mod recovery;
+mod requests;
 mod tasks;
 pub mod timeline;
 mod timeline_view;
@@ -171,6 +172,17 @@ pub fn app(state: AppState) -> Router {
         .route("/api/v1/cases/{id}", get(get_case))
         .route("/api/v1/cases/{id}/audit", get(audit::list))
         .route("/api/v1/cases/{id}/audit/verify", get(audit::verify))
+        .route(
+            "/api/v1/cases/{id}/requests",
+            get(requests::list)
+                .post(requests::create)
+                .layer(DefaultBodyLimit::max(32 * 1024)),
+        )
+        .route("/api/v1/cases/{id}/requests/{rid}", get(requests::get))
+        .route(
+            "/api/v1/cases/{id}/requests/{rid}/{action}",
+            post(requests::transition).layer(DefaultBodyLimit::max(32 * 1024)),
+        )
         .route(
             "/api/v1/cases/{id}/tasks",
             get(tasks::list)
