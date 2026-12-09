@@ -1,8 +1,11 @@
 import { useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
+import { ClaimsView } from './Claims';
 import { FindingsView } from './Findings';
 import { GraphView } from './Graph';
+import { LedgerView } from './Ledger';
 import { LookupView } from './Lookup';
+import { RecoveryView } from './Recovery';
 import { TimelineView } from './Timeline';
 
 const tabs = [
@@ -10,6 +13,9 @@ const tabs = [
   { id: 'graph', label: 'Graph' },
   { id: 'timeline', label: 'Timeline' },
   { id: 'findings', label: 'Findings' },
+  { id: 'claims', label: 'Claims' },
+  { id: 'ledger', label: 'Ledger' },
+  { id: 'recovery', label: 'Recovery' },
 ] as const;
 
 type TabId = (typeof tabs)[number]['id'];
@@ -22,6 +28,9 @@ export function CaseInvestigation({ token, caseId }: { token: string; caseId: st
     graph: null,
     timeline: null,
     findings: null,
+    claims: null,
+    ledger: null,
+    recovery: null,
   });
 
   function activate(id: TabId) {
@@ -96,6 +105,9 @@ export function CaseInvestigation({ token, caseId }: { token: string; caseId: st
           {tab.id === 'graph' && visited.has('graph') && <GraphView token={token} caseId={caseId} />}
           {tab.id === 'timeline' && visited.has('timeline') && <TimelineView token={token} caseId={caseId} />}
           {tab.id === 'findings' && visited.has('findings') && <FindingsView token={token} caseId={caseId} />}
+          {tab.id === 'claims' && visited.has('claims') && <ClaimsView token={token} caseId={caseId} />}
+          {tab.id === 'ledger' && visited.has('ledger') && <LedgerView token={token} caseId={caseId} />}
+          {tab.id === 'recovery' && visited.has('recovery') && <RecoveryView token={token} caseId={caseId} />}
         </div>
       ))}
     </div>

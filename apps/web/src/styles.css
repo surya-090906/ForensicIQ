@@ -691,6 +691,19 @@ button:disabled {
   color: var(--ink-secondary);
 }
 
+.claim-source-content {
+  white-space: pre-wrap;
+}
+
+.ledger-exceptions {
+  margin-bottom: 1rem;
+}
+
+.ledger-exceptions .result-card {
+  border-color: var(--danger-border);
+  background: var(--danger-bg);
+}
+
 @media (max-width: 760px) {
   .lookup-form {
     grid-template-columns: 1fr;
