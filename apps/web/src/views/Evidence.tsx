@@ -5,6 +5,8 @@ import { useLocale } from '../i18n/context';
 import { href, sourceHref } from '../shell/routes';
 import { CaseDate, isForbidden, useLoad } from '../ui';
 import type { Load } from '../ui';
+import { CertificateDraftPanel } from './CertificateDraft';
+import type { DemoRole } from './Investigation';
 
 function EvidenceLoad<T>({ result, retry, children }: {
   result: Load<T>; retry: () => void; children: (value: T) => ReactNode;
@@ -20,18 +22,34 @@ function EvidenceLoad<T>({ result, retry, children }: {
 
 type Scope = { token: string; caseId: string };
 
-export function EvidenceView({ token, caseId }: Scope) {
+export function EvidenceView({ token, caseId, role, setRole }: Scope & {
+  role: DemoRole; setRole: (role: DemoRole) => void;
+}) {
   const { t, number } = useLocale();
   const [reload, setReload] = useState(0);
   const list = useLoad((signal) => listEvidence(token, caseId, signal), [token, caseId, reload]);
   return <section className="panel">
     <EvidenceLoad result={list} retry={() => setReload(reload + 1)}>
-      {(items) => items.length ? <ul className="result-list">
-        {items.map((item) => <li className="result-card" key={item.id}>
-          <a href={sourceHref(caseId, item.id)}>{item.filename}</a>
-          <p className="result-meta"><CaseDate value={item.created_at} /> · {number(item.observation_count)}</p>
-        </li>)}
-      </ul> : <p>{t('noEvidence')}</p>}
+      {(items) => items.length ? <>
+        <div className="field">
+          <label htmlFor="evidence-role">{t('role')}</label>
+          <select id="evidence-role" value={role} onChange={(event) => {
+            const value = event.target.value;
+            setRole(value === 'investigator' || value === 'reviewer' ? value : '');
+          }}>
+            <option value="">{t('roleUnknown')}</option>
+            <option value="investigator">{t('investigator')}</option>
+            <option value="reviewer">{t('reviewer')}</option>
+          </select>
+        </div>
+        <ul className="result-list">
+          {items.map((item) => <li className="result-card" key={item.id}>
+            <a href={sourceHref(caseId, item.id)}>{item.filename}</a>
+            <p className="result-meta"><CaseDate value={item.created_at} /> · {number(item.observation_count)}</p>
+            {role === 'investigator' && <CertificateDraftPanel token={token} caseId={caseId} evidenceId={item.id} />}
+          </li>)}
+        </ul>
+      </> : <p>{t('noEvidence')}</p>}
     </EvidenceLoad>
   </section>;
 }
