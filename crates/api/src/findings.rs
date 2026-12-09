@@ -6,21 +6,24 @@ use axum::{
     http::StatusCode,
 };
 use serde::Serialize;
+use sqlx::SqliteConnection;
 use uuid::Uuid;
 
 use crate::{
     Actor, AppState, DEMO_ORGANIZATION, database_error, evidence::require_member,
-    timeline_view::load_events,
+    timeline_view::load_events, what_if::Exclusions,
 };
 
 #[derive(Serialize)]
 pub(crate) struct Findings {
-    findings: Vec<Finding>,
+    pub(crate) findings: Vec<Finding>,
 }
 
 #[derive(Serialize)]
-struct Finding {
-    rule_id: &'static str,
+pub(crate) struct Finding {
+    #[serde(skip)]
+    pub(crate) subject: String,
+    pub(crate) rule_id: &'static str,
     summary: String,
     observed: Vec<String>,
     evidence_ids: Vec<String>,
@@ -36,16 +39,30 @@ pub(crate) async fn get_findings(
     let case_id = Uuid::parse_str(&case_id)
         .map_err(|_| StatusCode::NOT_FOUND)?
         .to_string();
-    require_member(&state.pool, &case_id, &actor).await?;
+    let mut db = state.pool.begin().await.map_err(database_error)?;
+    require_member(&mut *db, &case_id, &actor).await?;
+    let result = load_findings(&mut db, &case_id, &Exclusions::default()).await?;
+    db.commit().await.map_err(database_error)?;
+    Ok(Json(result))
+}
 
+pub(crate) async fn load_findings(
+    db: &mut SqliteConnection,
+    case_id: &str,
+    exclusions: &Exclusions,
+) -> Result<Findings, StatusCode> {
     let sources = sqlx::query_as::<_, (String, String, String)>(
         "SELECT DISTINCT kind, normalized, evidence_id
          FROM identifiers WHERE organization_id = ? AND case_id = ?
+           AND evidence_id NOT IN (SELECT value FROM json_each(?))
+           AND observation_id NOT IN (SELECT value FROM json_each(?))
          ORDER BY kind, normalized, evidence_id",
     )
     .bind(DEMO_ORGANIZATION)
-    .bind(&case_id)
-    .fetch_all(&state.pool)
+    .bind(case_id)
+    .bind(exclusions.evidence_json())
+    .bind(exclusions.observations_json())
+    .fetch_all(&mut *db)
     .await
     .map_err(database_error)?;
 
@@ -57,10 +74,11 @@ pub(crate) async fn get_findings(
             .push(evidence_id);
     }
     let mut findings = Vec::new();
-    for ((_, value), evidence_ids) in identifiers {
+    for ((kind, value), evidence_ids) in identifiers {
         if evidence_ids.len() >= 2 {
             findings.push(Finding {
                 rule_id: "shared-identifier",
+                subject: format!("identifier:{kind}:{value}"),
                 summary: format!("{value} appears in {} evidence items", evidence_ids.len()),
                 observed: vec![value],
                 evidence_ids,
@@ -69,10 +87,11 @@ pub(crate) async fn get_findings(
             });
         }
     }
-    for event in load_events(&state.pool, &case_id).await? {
+    for event in load_events(db, case_id, exclusions).await? {
         if event.offset == "unknown" {
             findings.push(Finding {
                 rule_id: "timestamp-offset-unknown",
+                subject: format!("observation:{}:{}", event.observation_id, event.raw),
                 summary: format!("{} has no explicit UTC offset", event.raw),
                 observed: vec![event.raw],
                 evidence_ids: vec![event.evidence_id],
@@ -81,5 +100,5 @@ pub(crate) async fn get_findings(
             });
         }
     }
-    Ok(Json(Findings { findings }))
+    Ok(Findings { findings })
 }

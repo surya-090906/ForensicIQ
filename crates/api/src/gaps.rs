@@ -6,23 +6,25 @@ use axum::{
     http::StatusCode,
 };
 use serde::Serialize;
+use sqlx::SqliteConnection;
 use uuid::Uuid;
 
 use crate::{
     Actor, AppState, DEMO_ORGANIZATION, database_error, evidence::require_member,
-    independence::HASH_LIMITATIONS, timeline_view::load_events,
+    independence::HASH_LIMITATIONS, timeline_view::load_events, transactions::source_counts,
+    what_if::Exclusions,
 };
 
 #[derive(Serialize)]
 pub(crate) struct Gaps {
-    gaps: Vec<Gap>,
+    pub(crate) gaps: Vec<Gap>,
 }
 
 #[derive(Serialize)]
-struct Gap {
-    rule_id: &'static str,
+pub(crate) struct Gap {
+    pub(crate) rule_id: &'static str,
     subject_kind: &'static str,
-    subject_id: String,
+    pub(crate) subject_id: String,
     summary: &'static str,
     suggested_next_step: &'static str,
     limitations: &'static str,
@@ -39,7 +41,19 @@ pub(crate) async fn get_gaps(
         .to_string();
     let mut db = state.pool.begin().await.map_err(database_error)?;
     require_member(&mut *db, &case_id, &actor).await?;
+    let exclusions = Exclusions::default();
+    let transactions = source_counts(&mut db, &case_id, &exclusions).await?;
+    let result = load_gaps(&mut db, &case_id, &exclusions, &transactions).await?;
+    db.commit().await.map_err(database_error)?;
+    Ok(Json(result))
+}
 
+pub(crate) async fn load_gaps(
+    db: &mut SqliteConnection,
+    case_id: &str,
+    exclusions: &Exclusions,
+    transactions: &[(String, i64, i64)],
+) -> Result<Gaps, StatusCode> {
     let claims = sqlx::query_as::<_, (String, String, String, i64, String)>(
         "SELECT c.id, c.kind, c.status, COUNT(DISTINCT e.sha256),
                 COALESCE((
@@ -53,35 +67,21 @@ pub(crate) async fn get_gaps(
            AND s.case_id = c.case_id AND s.claim_id = c.id AND s.role = 'supports'
          LEFT JOIN observations o ON o.organization_id = s.organization_id
            AND o.case_id = s.case_id AND o.id = s.observation_id
+           AND o.evidence_id NOT IN (SELECT value FROM json_each(?3))
+           AND o.id NOT IN (SELECT value FROM json_each(?4))
          LEFT JOIN evidence e ON e.organization_id = o.organization_id
            AND e.case_id = o.case_id AND e.id = o.evidence_id
-         WHERE c.organization_id = ? AND c.case_id = ?
+         WHERE c.organization_id = ?1 AND c.case_id = ?2
          GROUP BY c.id",
     )
     .bind(DEMO_ORGANIZATION)
-    .bind(&case_id)
+    .bind(case_id)
+    .bind(exclusions.evidence_json())
+    .bind(exclusions.observations_json())
     .fetch_all(&mut *db)
     .await
     .map_err(database_error)?;
-    let transactions = sqlx::query_as::<_, (String, i64, i64)>(
-        "SELECT t.id, COUNT(*), COUNT(DISTINCT e.sha256)
-         FROM transactions t
-         JOIN transaction_sources s ON s.organization_id = t.organization_id
-           AND s.case_id = t.case_id AND s.transaction_id = t.id
-         JOIN observations o ON o.organization_id = s.organization_id
-           AND o.case_id = s.case_id AND o.id = s.observation_id
-         JOIN evidence e ON e.organization_id = o.organization_id
-           AND e.case_id = o.case_id AND e.id = o.evidence_id
-         WHERE t.organization_id = ? AND t.case_id = ?
-         GROUP BY t.id",
-    )
-    .bind(DEMO_ORGANIZATION)
-    .bind(&case_id)
-    .fetch_all(&mut *db)
-    .await
-    .map_err(database_error)?;
-    let events = load_events(&mut *db, &case_id).await?;
-    db.commit().await.map_err(database_error)?;
+    let events = load_events(db, case_id, exclusions).await?;
 
     let mut gaps = Vec::new();
     let mut add =
@@ -147,21 +147,21 @@ pub(crate) async fn get_gaps(
     }
 
     for (id, source_count, hashes) in transactions {
-        if source_count == 1 {
+        if *source_count == 1 {
             add(
                 "transaction-single-source",
                 "transaction",
-                &id,
+                id,
                 "The canonical transaction has one linked source.",
                 "Obtain a second record such as the bank statement from the complainant or through an authorized request.",
                 "The source count measures the observation links recorded for this transaction.",
             );
         }
-        if hashes == 1 {
+        if *hashes == 1 {
             add(
                 "transaction-copies-only",
                 "transaction",
-                &id,
+                id,
                 "All transaction sources belong to one byte group.",
                 "Obtain an independently originated transaction record from the complainant or through an authorized request.",
                 HASH_LIMITATIONS,
@@ -170,5 +170,5 @@ pub(crate) async fn get_gaps(
     }
 
     gaps.sort_unstable_by(|a, b| (a.rule_id, &a.subject_id).cmp(&(b.rule_id, &b.subject_id)));
-    Ok(Json(Gaps { gaps }))
+    Ok(Gaps { gaps })
 }
