@@ -271,6 +271,9 @@ pub(crate) async fn require_member<'e>(
     case_id: &str,
     actor: &Actor,
 ) -> Result<(), StatusCode> {
+    if matches!(actor, Actor::Victim) {
+        return Err(StatusCode::NOT_FOUND);
+    }
     let found = sqlx::query_as::<_, (i64,)>(
         "SELECT 1 FROM cases c
          JOIN case_members m

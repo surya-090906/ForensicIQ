@@ -11,6 +11,11 @@ async fn main() -> Result<(), Box<dyn Error>> {
         env::var("FORENSICIQ_INVESTIGATOR_TOKEN")?,
         env::var("FORENSICIQ_REVIEWER_TOKEN")?,
     )?;
+    let credentials = match env::var("FORENSICIQ_VICTIM_TOKEN") {
+        Ok(token) => credentials.with_victim(token)?,
+        Err(env::VarError::NotPresent) => credentials,
+        Err(error) => return Err(error.into()),
+    };
     tokio::fs::create_dir_all("data").await?;
     let pool = SqlitePoolOptions::new()
         .connect_with(
