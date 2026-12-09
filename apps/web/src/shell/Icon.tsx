@@ -15,6 +15,7 @@ const paths: Record<Page | 'menu' | 'collapse' | 'voice' | 'search' | 'close', s
   audit: 'M5 3h14v18H5z M8 8h1 M11 8h5 M8 12h1 M11 12h5 M8 16h1 M11 16h5',
   manifest: 'M5 3h14v18H5z M8 8l1 1 2-2 M13 8h3 M8 13l1 1 2-2 M13 13h3 M8 18h8',
   tasks: 'M4 4h16v16H4z M8 9l2 2 5-5 M8 15h8',
+  requests: 'M5 3h9l5 5v13H5z M14 3v6h5 M8 13h8 M8 17h5',
   handover: 'M5 3h9l5 5v13H5z M14 3v6h5 M8 15h8 M13 12l3 3-3 3',
   assistant: 'M4 4h16v12h-8l-5 4v-4H4z M8 10h2m1 0h2m1 0h2',
   playbooks: 'M3 5h5l4 2 4-2h5v14h-5l-4 2-4-2H3z M12 7v14',
