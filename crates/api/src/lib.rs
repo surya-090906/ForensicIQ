@@ -13,11 +13,13 @@ use sqlx::SqlitePool;
 use subtle::ConstantTimeEq;
 use uuid::Uuid;
 
+mod ask;
 mod claims;
 mod corrections;
 mod evidence;
 mod findings;
 mod graph;
+pub mod model;
 mod recovery;
 pub mod timeline;
 mod timeline_view;
@@ -55,6 +57,7 @@ pub struct AppState {
     pool: SqlitePool,
     credentials: Arc<DemoCredentials>,
     store: Arc<dyn EvidenceStore>,
+    model: Option<Arc<dyn model::ModelProvider>>,
 }
 
 impl AppState {
@@ -75,7 +78,13 @@ impl AppState {
             pool,
             credentials: Arc::new(credentials),
             store,
+            model: None,
         }
+    }
+
+    pub fn with_model_provider(mut self, provider: Arc<dyn model::ModelProvider>) -> Self {
+        self.model = Some(provider);
+        self
     }
 }
 
@@ -174,6 +183,10 @@ pub fn app(state: AppState) -> Router {
             get(timeline_view::get_timeline),
         )
         .route("/api/v1/cases/{id}/findings", get(findings::get_findings))
+        .route(
+            "/api/v1/cases/{id}/ask",
+            post(ask::ask).layer(DefaultBodyLimit::max(8 * 1024)),
+        )
         .route(
             "/api/v1/cases/{id}/transactions",
             get(transactions::list_transactions)
