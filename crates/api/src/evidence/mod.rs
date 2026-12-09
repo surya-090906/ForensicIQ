@@ -1,7 +1,16 @@
 mod extract;
 pub(crate) mod identifiers;
 mod parse;
+pub(crate) mod search;
 mod store;
+
+pub(crate) fn contains_pattern(value: &str) -> String {
+    let escaped = value
+        .replace('\\', "\\\\")
+        .replace('%', "\\%")
+        .replace('_', "\\_");
+    format!("%{escaped}%")
+}
 
 use axum::{
     Json,

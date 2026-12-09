@@ -184,10 +184,9 @@ async fn retrieve(
         .push(" AND (");
     let mut terms = query.separated(" OR ");
     for keyword in &keywords {
-        let pattern = keyword.replace('%', "\\%").replace('_', "\\_");
         terms
             .push("content LIKE ")
-            .push_bind_unseparated(format!("%{pattern}%"))
+            .push_bind_unseparated(crate::evidence::contains_pattern(keyword))
             .push_unseparated(" ESCAPE '\\'");
     }
     query.push(") ORDER BY evidence_id, locator, id LIMIT 20");
