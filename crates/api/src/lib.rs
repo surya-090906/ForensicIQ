@@ -20,8 +20,10 @@ mod corrections;
 mod evidence;
 mod findings;
 mod graph;
+mod handover;
 pub mod model;
 mod recovery;
+mod tasks;
 pub mod timeline;
 mod timeline_view;
 mod transactions;
@@ -166,6 +168,21 @@ pub fn app(state: AppState) -> Router {
         .route("/api/v1/cases/{id}", get(get_case))
         .route("/api/v1/cases/{id}/audit", get(audit::list))
         .route("/api/v1/cases/{id}/audit/verify", get(audit::verify))
+        .route(
+            "/api/v1/cases/{id}/tasks",
+            get(tasks::list)
+                .post(tasks::create)
+                .layer(DefaultBodyLimit::max(32 * 1024)),
+        )
+        .route(
+            "/api/v1/cases/{id}/tasks/{task_id}/complete",
+            post(tasks::complete),
+        )
+        .route(
+            "/api/v1/cases/{id}/tasks/{task_id}/cancel",
+            post(tasks::cancel),
+        )
+        .route("/api/v1/cases/{id}/handover", get(handover::get))
         .route(
             "/api/v1/cases/{id}/evidence",
             get(evidence::list_evidence)

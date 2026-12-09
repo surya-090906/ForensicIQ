@@ -65,7 +65,7 @@ impl TransactionWithSources {
 }
 
 #[derive(Serialize, sqlx::FromRow)]
-struct ReconciliationException {
+pub(crate) struct ReconciliationException {
     id: String,
     provider: String,
     provider_reference: String,
@@ -290,17 +290,7 @@ pub(crate) async fn list_transactions(
             .or_default()
             .push(source);
     }
-    let open_exceptions = sqlx::query_as::<_, ReconciliationException>(
-        "SELECT id, provider, provider_reference, reason, status, detail, created_at
-         FROM reconciliation_exceptions
-         WHERE organization_id = ? AND case_id = ? AND status = 'open'
-         ORDER BY created_at, id",
-    )
-    .bind(DEMO_ORGANIZATION)
-    .bind(&case_id)
-    .fetch_all(&mut *db)
-    .await
-    .map_err(database_error)?;
+    let open_exceptions = open_exceptions(&mut db, &case_id).await?;
     db.commit().await.map_err(database_error)?;
 
     Ok(Json(Ledger {
@@ -313,6 +303,23 @@ pub(crate) async fn list_transactions(
             .collect(),
         open_exceptions,
     }))
+}
+
+pub(crate) async fn open_exceptions(
+    db: &mut sqlx::SqliteConnection,
+    case_id: &str,
+) -> Result<Vec<ReconciliationException>, StatusCode> {
+    sqlx::query_as::<_, ReconciliationException>(
+        "SELECT id, provider, provider_reference, reason, status, detail, created_at
+         FROM reconciliation_exceptions
+         WHERE organization_id = ? AND case_id = ? AND status = 'open'
+         ORDER BY created_at, id",
+    )
+    .bind(DEMO_ORGANIZATION)
+    .bind(case_id)
+    .fetch_all(db)
+    .await
+    .map_err(database_error)
 }
 
 async fn load_sources(
