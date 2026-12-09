@@ -129,11 +129,12 @@ fn files_under(root: &std::path::Path) -> usize {
 }
 
 async fn create_case(app: &Router) -> String {
-    let response = send(
+    let response = request(
         app,
         "POST",
         "/api/v1/cases",
         Some(INVESTIGATOR),
+        &[("content-type", "application/json")],
         r#"{"title":"Synthetic intake","purpose":"Verify fictional evidence"}"#,
     )
     .await;
