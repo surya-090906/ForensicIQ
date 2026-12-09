@@ -86,7 +86,7 @@ pub(crate) async fn ask(
                 .map(|(index, _)| index)
                 .collect();
             let fitting = ends.partition_point(|&end| {
-                quoted_evidence(&citation, &content[..end]).chars().count() + 1 <= remaining
+                quoted_evidence(&citation, &content[..end]).chars().count() < remaining
             });
             if fitting == 0 {
                 break;
@@ -164,12 +164,13 @@ async fn retrieve(
     case_id: &str,
     question: &str,
 ) -> sqlx::Result<Vec<Observation>> {
-    let mut keywords = question
+    let keywords: Vec<String> = question
         .split(|ch: char| !ch.is_alphanumeric() && ch != '%' && ch != '_')
         .filter(|word| word.chars().count() >= 3)
         .take(5)
-        .peekable();
-    if keywords.peek().is_none() {
+        .map(str::to_owned)
+        .collect();
+    if keywords.is_empty() {
         return Ok(Vec::new());
     }
     let mut query = QueryBuilder::new(
@@ -182,7 +183,7 @@ async fn retrieve(
         .push_bind(case_id)
         .push(" AND (");
     let mut terms = query.separated(" OR ");
-    for keyword in keywords {
+    for keyword in &keywords {
         let pattern = keyword.replace('%', "\\%").replace('_', "\\_");
         terms
             .push("content LIKE ")
