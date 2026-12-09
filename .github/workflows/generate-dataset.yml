@@ -1,0 +1,29 @@
+name: Generate synthetic dataset
+
+# Manual only. Produces the seeded synthetic training dataset as a short-lived
+# artifact so it can be uploaded to a private Kaggle Dataset. Nothing is committed.
+on:
+  workflow_dispatch:
+    inputs:
+      seed:
+        description: PRNG seed
+        default: '20261210'
+      cases:
+        description: Number of synthetic case families
+        default: '200'
+
+permissions:
+  contents: read
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: rustup show
+      - run: cargo run --locked -p forensiciq-training-data -- generate --seed "${{ inputs.seed }}" --cases "${{ inputs.cases }}" --out training/data
+      - uses: actions/upload-artifact@v5
+        with:
+          name: synthetic-training-data
+          path: training/data
+          retention-days: 3
