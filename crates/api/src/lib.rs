@@ -13,6 +13,7 @@ use sqlx::SqlitePool;
 use subtle::ConstantTimeEq;
 use uuid::Uuid;
 
+mod claims;
 mod evidence;
 mod findings;
 mod graph;
@@ -170,6 +171,12 @@ pub fn app(state: AppState) -> Router {
             get(timeline_view::get_timeline),
         )
         .route("/api/v1/cases/{id}/findings", get(findings::get_findings))
+        .route(
+            "/api/v1/cases/{id}/claims",
+            get(claims::list_claims)
+                .post(claims::create_claim)
+                .layer(DefaultBodyLimit::max(32 * 1024)),
+        )
         .route_layer(middleware::from_fn(no_store))
         .route("/health/live", get(|| async { StatusCode::NO_CONTENT }))
         .with_state(state)
