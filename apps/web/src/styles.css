@@ -770,3 +770,37 @@ button:disabled {
     background: var(--skeleton-base);
   }
 }
+
+.complaint-notice,
+.complaint-panel {
+  margin-block: 1rem;
+}
+
+.complaint-fields {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+
+.complaint-details dt {
+  font-weight: 600;
+}
+
+.complaint-details dd {
+  margin: 0 0 .75rem;
+}
+
+.complaint-details dd,
+.complaint-message {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.complaint-row {
+  overflow-wrap: anywhere;
+}
+
+.complaint-fields input[type='checkbox'] {
+  width: auto;
+}

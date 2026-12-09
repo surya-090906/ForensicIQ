@@ -4,16 +4,11 @@ import { href } from './routes';
 import type { Page } from './routes';
 import { Icon } from './Icon';
 
-export const groups = [
-  ['workspace', ['cases', 'evidence', 'search', 'lookup', 'graph', 'timeline', 'findings']],
-  ['review', ['claims', 'gaps', 'ledger', 'recovery', 'audit', 'manifest', 'tasks', 'requests', 'handover']],
-  ['assist', ['assistant', 'playbooks', 'settings']],
-] as const;
+import { navigationGroups } from './navGroups';
+import type { NavigationRole } from './navGroups';
 
-export const pages: readonly Page[] = ['home', ...groups.flatMap(([, group]) => [...group])];
-
-export function Navigation({ page, caseId, collapsed = false, onToggle, onNavigate }: {
-  page: Page; caseId?: string; collapsed?: boolean; onToggle: () => void; onNavigate?: () => void;
+export function Navigation({ page, caseId, role, collapsed = false, onToggle, onNavigate }: {
+  page: Page; caseId?: string; role: NavigationRole; collapsed?: boolean; onToggle: () => void; onNavigate?: () => void;
 }) {
   const { t } = useLocale();
   const toggle = onNavigate ? 'close' : collapsed ? 'expand' : 'collapse';
@@ -35,7 +30,8 @@ export function Navigation({ page, caseId, collapsed = false, onToggle, onNaviga
   }
 
   function link(item: Page) {
-    return <a href={href(item, caseId)} aria-current={page === item ? 'page' : undefined}
+    return <a href={href(item, caseId)} aria-current={page === item ? 'page'
+      : page === 'victimDetail' && item === 'victimList' ? 'location' : undefined}
       title={collapsed ? t(item) : undefined} aria-label={collapsed ? t(item) : undefined}
       onClick={(event: MouseEvent) => { if (!event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) onNavigate?.(); }}>
       <Icon name={item} /><span>{t(item)}</span>
@@ -50,8 +46,8 @@ export function Navigation({ page, caseId, collapsed = false, onToggle, onNaviga
         <Icon name={onNavigate ? 'close' : 'collapse'} />
       </button>
     </div>
-    {link('home')}
-    {groups.map(([group, items]) => <div className="nav-group" key={group}>
+    {role !== 'victim' && link('home')}
+    {navigationGroups(role).map(([group, items]) => <div className="nav-group" key={group}>
       <h2>{t(group)}</h2>
       <ul aria-label={t(group)}>{items.map((item) => <li key={item}>{link(item)}</li>)}</ul>
     </div>)}

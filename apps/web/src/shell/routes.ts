@@ -1,7 +1,8 @@
 export const casePages = ['evidence', 'search', 'lookup', 'graph', 'timeline', 'findings', 'claims', 'gaps', 'ledger', 'recovery', 'audit', 'manifest', 'tasks', 'requests', 'handover'] as const;
 export type CasePage = typeof casePages[number];
-export type Page = CasePage | 'home' | 'cases' | 'assistant' | 'playbooks' | 'settings';
-export type Route = { page: Page; caseId?: string; evidenceId?: string; observationId?: string; subjectId?: string; query?: string };
+export type Page = CasePage | 'home' | 'cases' | 'assistant' | 'playbooks' | 'settings' | 'complaints'
+  | 'victimNew' | 'victimList' | 'victimDetail';
+export type Route = { page: Page; caseId?: string; evidenceId?: string; observationId?: string; subjectId?: string; query?: string; complaintId?: string };
 
 export function parseHash(hash: string): Route {
   const match = /^#?\/([^?]*)(?:\?(.*))?$/.exec(hash);
@@ -10,6 +11,10 @@ export function parseHash(hash: string): Route {
     const segments = match[1].replace(/\/$/, '').split('/').map(decodeURIComponent);
     if (segments.some((segment) => !segment) || segments.length > 4) return { page: 'home' };
     const [scope, caseId, view, evidenceId] = segments;
+    if (scope === 'victim' && !evidenceId) {
+      if ((!caseId || caseId === 'new') && !view) return { page: 'victimNew' };
+      if (caseId === 'complaints') return view ? { page: 'victimDetail', complaintId: view } : { page: 'victimList' };
+    }
     if (scope === 'cases' && caseId) {
       if (!view) return { page: 'cases', caseId };
       const page = casePages.find((item) => item === view);
@@ -23,7 +28,7 @@ export function parseHash(hash: string): Route {
         return evidenceId ? { page, caseId, evidenceId, observationId } : { page, caseId };
       }
     }
-    if (!caseId && !view && (scope === 'cases' || scope === 'assistant' || scope === 'playbooks' || scope === 'settings')) {
+    if (!caseId && !view && (scope === 'cases' || scope === 'assistant' || scope === 'playbooks' || scope === 'settings' || scope === 'complaints')) {
       return { page: scope };
     }
   } catch {
@@ -34,11 +39,17 @@ export function parseHash(hash: string): Route {
 
 export function href(page: Page, caseId?: string): string {
   if (page === 'home') return '#/';
+  if (page === 'victimNew') return '#/victim/new';
+  if (page === 'victimList' || page === 'victimDetail') return '#/victim/complaints';
   if (page === 'cases') return caseId ? `#/cases/${encodeURIComponent(caseId)}` : '#/cases';
   if (casePages.some((item) => item === page)) {
     return caseId ? `${href('cases', caseId)}/${page}` : '#/cases';
   }
   return `#/${page}`;
+}
+
+export function complaintHref(id: string): string {
+  return `${href('victimList')}/${encodeURIComponent(id)}`;
 }
 
 export function sourceHref(caseId: string, evidenceId: string, observationId?: string): string {

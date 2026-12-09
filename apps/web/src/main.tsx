@@ -1,17 +1,18 @@
 import { StrictMode, useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
-import { listCases, normalizeToken } from './api';
+import { isVictimToken, listCases, normalizeToken } from './api';
 import { Locale, localeTools, useLocale } from './i18n/context';
 import { isLanguage, languages, translator } from './i18n/messages';
 import { Dialog } from './shell/Dialog';
 import { Icon } from './shell/Icon';
-import { Navigation, pages } from './shell/Navigation';
+import { Navigation } from './shell/Navigation';
+import { navigationPages } from './shell/navGroups';
 import { Palette } from './shell/Palette';
 import { clearPreferences, preferenceKeys, readPreference, readSidebar, saveSidebar, writePreference } from './shell/preferences';
 import { casePages, href, parseHash, searchHref } from './shell/routes';
-import type { Page } from './shell/routes';
-import { useLoad } from './ui';
+import type { Page, Route } from './shell/routes';
+import { ErrorState, useLoad } from './ui';
 import { Assistant } from './views/Assistant';
 import { AuditView } from './views/Audit';
 import { PlaybooksView } from './views/Playbooks';
@@ -28,6 +29,12 @@ import type { DemoRole } from './views/Investigation';
 import { TasksView } from './views/Tasks';
 import { RequestsView } from './views/Requests';
 import { SearchView } from './views/Search';
+import { ComplaintWizard } from './views/ComplaintWizard';
+import { Complaints } from './views/Complaints';
+import { VictimComplaints } from './views/VictimComplaints';
+import { VictimComplaintDetail } from './views/VictimComplaintDetail';
+import { VictimNotice } from './views/VictimNotice';
+import { VictimUpdates } from './views/VictimUpdates';
 import './styles.css';
 import './shell/shell.css';
 
@@ -72,7 +79,8 @@ function Shell({ preferences, changePreference, resetPreferences }: {
 }) {
   const { language, theme, voice, speech } = preferences;
   const { t } = useLocale();
-  const [token, setToken] = useState('');
+  const [credential, setCredential] = useState('');
+  const [connectionRetry, setConnectionRetry] = useState(0);
   const [role, setRole] = useState<DemoRole>('');
   const [hash, setHash] = useState(() => window.location.hash);
   const [lastCase, setLastCase] = useState<string>();
@@ -84,12 +92,27 @@ function Shell({ preferences, changePreference, resetPreferences }: {
   const [reload, setReload] = useState(0);
   const [searchVersion, setSearchVersion] = useState(0);
   const content = useRef<HTMLElement>(null);
-  const route = parseHash(hash);
-  const caseId = token ? route.caseId ?? lastCase : undefined;
+  const identity = useLoad(async (signal) => ({
+    credential, victim: Boolean(credential) && await isVictimToken(credential, signal),
+  }), [credential, connectionRetry]);
+  const connected = identity.status === 'ready' && identity.value.credential === credential;
+  const token = connected ? credential : '';
+  const victim = connected && identity.value.victim;
+  const navRole = victim ? 'victim' : role;
+  const requestedRoute = parseHash(hash);
+  const requestedPortal = requestedRoute.page === 'victimNew' || requestedRoute.page === 'victimList'
+    || requestedRoute.page === 'victimDetail';
+  const portal = victim || requestedPortal;
+  const route: Route = victim && !requestedPortal ? { page: 'victimNew' } : requestedRoute;
+  const caseId = token && !portal ? route.caseId ?? lastCase : undefined;
   const casePage = casePages.find((page) => page === route.page);
-  const cases = useLoad((signal) => token ? listCases(token, signal) : Promise.resolve([]), [token, reload]);
+  const cases = useLoad((signal) => token && !victim ? listCases(token, signal) : Promise.resolve([]), [token, victim, reload]);
   const selected = cases.status === 'ready' ? cases.value.find((record) => record.id === caseId) : undefined;
   const assistantRoute = route.page === 'assistant';
+
+  useEffect(() => {
+    if (victim && !requestedPortal) window.location.replace(href('victimNew'));
+  }, [victim, requestedPortal, hash]);
 
   useEffect(() => {
     const onHash = () => {
@@ -134,10 +157,11 @@ function Shell({ preferences, changePreference, resetPreferences }: {
   }
 
   function disconnect() {
-    setToken('');
+    setCredential('');
     setRole('');
     setLastCase(undefined);
     setAssistant(false);
+    setPalette(false);
     setVoiceRequest(0);
   }
 
@@ -155,10 +179,10 @@ function Shell({ preferences, changePreference, resetPreferences }: {
   }
 
   const commands = [
-    ...pages.map((page) => ({ label: t(page), keywords: `${english(page)} ${page}`, run: () => go(page) })),
+    ...navigationPages(navRole).map((page) => ({ label: t(page), keywords: `${english(page)} ${page}`, run: () => go(page) })),
     { label: t(theme), keywords: english('theme'), run: cycleTheme },
-    ...(voice ? [{ label: t('voice'), keywords: english('voice'), run: () => openAssistant(true) }] : []),
-    ...(token ? [{ label: t('disconnect'), keywords: english('disconnect'), run: disconnect }] : []),
+    ...(voice && !portal ? [{ label: t('voice'), keywords: english('voice'), run: () => openAssistant(true) }] : []),
+    ...(credential ? [{ label: t('disconnect'), keywords: english('disconnect'), run: disconnect }] : []),
   ];
   const pickCase = <p><a href={href('cases')}>{t('pickCase')}</a></p>;
 
@@ -169,16 +193,16 @@ function Shell({ preferences, changePreference, resetPreferences }: {
       content.current?.scrollIntoView();
     }}>{t('skip')}</a>
     <aside className="desktop-rail">
-      <Navigation page={route.page} caseId={caseId} collapsed={collapsed} onToggle={toggleNav} />
+      <Navigation page={route.page} caseId={caseId} role={navRole} collapsed={collapsed} onToggle={toggleNav} />
     </aside>
     {drawer && <Dialog open onClose={() => setDrawer(false)} label={t('navigation')} className="nav-drawer">
-      <Navigation page={route.page} caseId={caseId} onToggle={() => setDrawer(false)} onNavigate={() => setDrawer(false)} />
+      <Navigation page={route.page} caseId={caseId} role={navRole} onToggle={() => setDrawer(false)} onNavigate={() => setDrawer(false)} />
     </Dialog>}
     <div className="shell-body">
       <header className="shell-topbar">
         <button className="secondary icon-control mobile-menu" aria-label={t('navigation')} aria-expanded={drawer}
           onClick={() => setDrawer(true)}><Icon name="menu" /></button>
-        <a className="wordmark mobile-brand" href={href('home')}>ForensicIQ</a>
+        <a className="wordmark mobile-brand" href={href(victim ? 'victimNew' : 'home')}>ForensicIQ</a>
         <div className="breadcrumb">
           {selected && <><a href={href('cases', caseId)}>{selected.title}</a><span aria-hidden="true"> / </span></>}
           <span>{t(route.page)}</span>
@@ -196,9 +220,9 @@ function Shell({ preferences, changePreference, resetPreferences }: {
           <button className="secondary icon-control" aria-label={t('search')}><Icon name="search" /></button>
         </form>}
         <div className="top-controls">
-          <span className="connection" role="status">{!token ? t('disconnected')
-            : cases.status === 'loading' ? t('connecting') : cases.status === 'ready'
-              ? `${t('connected')} · ${t(role || 'roleUnknown')}` : t('disconnected')}</span>
+          <span className="connection" role="status">{!credential || identity.status === 'error' ? t('disconnected')
+            : !connected || (!victim && cases.status === 'loading') ? t('connecting') : victim || cases.status === 'ready'
+              ? `${t('connected')} · ${t(navRole || 'roleUnknown')}` : t('disconnected')}</span>
           <select aria-label={t('language')} title={t('language')} value={language} onChange={(event) => {
             if (isLanguage(event.target.value)) changePreference('language', event.target.value);
           }}>
@@ -207,22 +231,35 @@ function Shell({ preferences, changePreference, resetPreferences }: {
           </select>
           <button className="secondary theme-control" aria-label={`${t('theme')} · ${t(theme)}`}
             onClick={cycleTheme}>{t(theme)}</button>
-          {voice && <button className="secondary icon-control" title={t('voice')} aria-label={t('voice')}
+          {voice && !portal && <button className="secondary icon-control" title={t('voice')} aria-label={t('voice')}
             onClick={() => openAssistant(true)}><Icon name="voice" /></button>}
           <button className="secondary icon-control" title={t('commands')} aria-label={t('commands')}
             aria-keyshortcuts="Control+k Meta+k" onClick={() => setPalette(true)}><Icon name="search" /></button>
-          {token && <button className="secondary" onClick={disconnect}>{t('disconnect')}</button>}
+          {credential && <button className="secondary" onClick={disconnect}>{t('disconnect')}</button>}
         </div>
       </header>
       <main id="main-content" tabIndex={-1} ref={content}>
         {!assistantRoute && <h1>{t(route.page)}</h1>}
-        {!token && route.page !== 'assistant' && route.page !== 'settings' && route.page !== 'playbooks'
-          && <Connect onConnect={setToken} />}
+        {portal && <VictimNotice />}
+        {!credential && route.page !== 'assistant' && route.page !== 'settings' && route.page !== 'playbooks'
+          && <Connect onConnect={setCredential} />}
+        {credential && !connected && identity.status === 'error' &&
+          <ErrorState message={identity.message} retryLabel={t('retry')} onRetry={() => setConnectionRetry(connectionRetry + 1)} />}
+        {portal && token && !victim && <p role="alert">{t('complaintForbidden')}</p>}
+        {victim && token && route.page === 'victimNew' && <ComplaintWizard token={token} language={language} voice={voice}
+          onLanguage={(value) => changePreference('language', value)} />}
+        {victim && token && route.page === 'victimList' && <VictimComplaints token={token} />}
+        {victim && token && route.page === 'victimDetail' && route.complaintId &&
+          <VictimComplaintDetail key={route.complaintId} token={token} id={route.complaintId} />}
+        {!portal && <>
         {token && route.page !== 'cases' && cases.status === 'error' &&
           <p role="alert"><a href={href('cases')}>{t('failed')} {t('cases')}</a></p>}
         {route.page === 'cases' && token && <Cases token={token} cases={cases} selection={caseId}
           refresh={() => setReload((version) => version + 1)} onDisconnect={disconnect}
+          casePanel={(id) => <VictimUpdates key={id} token={token} caseId={id} role={role} setRole={setRole} />}
           onSelect={(id) => { setLastCase(id); window.location.hash = href('cases', id); }} />}
+        {route.page === 'complaints' && token && <Complaints token={token} role={role} setRole={setRole}
+          onCase={(id) => { setReload((version) => version + 1); window.location.hash = href('cases', id); }} />}
         {route.page === 'home' && token && (caseId ? <Dashboard key={caseId} token={token} caseId={caseId} /> : pickCase)}
         {route.page === 'settings' && <SettingsView preferences={preferences} onChange={changePreference} onClear={() => {
           if (!clearPreferences()) return false;
@@ -255,8 +292,9 @@ function Shell({ preferences, changePreference, resetPreferences }: {
             voiceEnabled={voice} speechLocale={languages[speech || language].locale}
             onClose={() => setAssistant(false)} onNavigate={go} />
         </Dialog>
+        </>}
       </main>
-      {!assistantRoute && <button type="button" className="ask-fab" onClick={() => openAssistant()}>
+      {!assistantRoute && !portal && <button type="button" className="ask-fab" onClick={() => openAssistant()}>
         <Icon name="assistant" />{t('assistant')}
       </button>}
     </div>
