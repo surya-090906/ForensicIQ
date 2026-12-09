@@ -318,7 +318,8 @@ function statusMessage(status: number, path: string): string {
 }
 
 async function request<T>(
-  path: string, token: string, signal: AbortSignal, input?: object, method = input ? 'POST' : 'GET',
+  path: string, token: string, signal: AbortSignal, input?: object | string, method = input ? 'POST' : 'GET',
+  acceptedConflict = false,
 ): Promise<T> {
   const normalizedToken = normalizeToken(token);
   let headers: Headers;
@@ -334,7 +335,7 @@ async function request<T>(
     response = await fetch(path, {
       method,
       headers,
-      body: input ? JSON.stringify(input) : undefined,
+      body: typeof input === 'string' ? input : input ? JSON.stringify(input) : undefined,
       cache: 'no-store',
       redirect: 'error',
       signal,
@@ -344,7 +345,7 @@ async function request<T>(
     throw new ApiError('Network error. Check that the Rust demo server is running and try again.');
   }
 
-  if (!response.ok) {
+  if (!response.ok && !(acceptedConflict && response.status === 409)) {
     if (path.endsWith('/certificate-draft')) {
       if (response.status === 409) {
         const body = await response.json().catch(() => null) as { integrity?: unknown } | null;
@@ -392,6 +393,86 @@ async function request<T>(
 
 export function listCases(token: string, signal: AbortSignal) {
   return request<CaseRecord[]>(casesPath, token, signal);
+}
+
+const victimComplaintsPath = '/api/v1/victim/complaints';
+const complaintsPath = '/api/v1/complaints';
+const officialSubmission = 'not confirmed by this system' as const;
+
+export type Complaint = {
+  id: string;
+  language: string;
+  summary: string;
+  incident_at_text: string | null;
+  amount_minor: bigint | null;
+  currency: string | null;
+  external_reference: string | null;
+  status: 'draft' | 'submitted' | 'linked';
+  linked_case_id: string | null;
+  created_at: string;
+  updated_at: string;
+  official_submission: typeof officialSubmission;
+  external_reference_status: 'unverified, supplied by complainant' | null;
+};
+
+type ComplaintList = { items: Complaint[]; official_submission: typeof officialSubmission };
+type ComplaintDetail = Complaint & {
+  updates: { id: string; message: string; language: string; created_at: string }[];
+  guidance: { message: string; language: string }[];
+};
+
+export function listVictimComplaints(token: string, signal: AbortSignal) {
+  return request<ComplaintList>(victimComplaintsPath, token, signal);
+}
+
+export async function isVictimToken(token: string, signal: AbortSignal) {
+  try {
+    await listVictimComplaints(token, signal);
+    return true;
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 403) return false;
+    throw error;
+  }
+}
+
+export function getComplaint(token: string, id: string, signal: AbortSignal) {
+  return request<ComplaintDetail>(`${victimComplaintsPath}/${encodeURIComponent(id)}`, token, signal);
+}
+
+export function createComplaint(token: string, input: {
+  language: string; summary: string; incident_at_text?: string; currency?: string; amount_minor?: bigint;
+}, signal: AbortSignal) {
+  const { amount_minor, ...fields } = input;
+  // Emit the exact i64 as a JSON number, without converting through a JS number.
+  const body = JSON.stringify(fields);
+  return request<Complaint>(victimComplaintsPath, token, signal, amount_minor === undefined
+    ? body : `${body.slice(0, -1)},"amount_minor":${amount_minor}}`);
+}
+
+export function submitComplaint(token: string, id: string, reference: string, signal: AbortSignal) {
+  return request<Complaint>(`${victimComplaintsPath}/${encodeURIComponent(id)}/submit`, token, signal,
+    reference.trim() ? { external_reference: reference } : {});
+}
+
+export function listStaffComplaints(token: string, signal: AbortSignal) {
+  return request<ComplaintList>(complaintsPath, token, signal);
+}
+
+export async function openComplaintCase(token: string, id: string, signal: AbortSignal) {
+  const result = await request<{ case_id: string }>(
+    `${complaintsPath}/${encodeURIComponent(id)}/open-case`, token, signal, undefined, 'POST', true);
+  return result.case_id;
+}
+
+export function createVictimUpdate(token: string, caseId: string, input: {
+  complaint_id: string; message: string; language: string;
+}, signal: AbortSignal) {
+  return request<{ id: string; status: 'draft' }>(investigationPath(caseId, 'updates'), token, signal, input);
+}
+
+export function approveVictimUpdate(token: string, caseId: string, id: string, signal: AbortSignal) {
+  return request<void>(investigationPath(caseId, `updates/${encodeURIComponent(id)}/approve`),
+    token, signal, undefined, 'POST');
 }
 
 export function getCase(token: string, id: string, signal: AbortSignal) {

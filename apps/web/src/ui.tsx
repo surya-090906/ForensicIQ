@@ -113,19 +113,21 @@ export function CaseDate({ value, includeTime = false }: { value: string; includ
   return <time dateTime={value}>{formatted}</time>;
 }
 
-export function formatMinorUnits(amount: bigint, currency: string, locale?: string): string {
-  const digits = new Intl.NumberFormat('en', { style: 'currency', currency })
-    .resolvedOptions().maximumFractionDigits ?? 2;
+export function formatMinorUnits(amount: bigint, currency: string | undefined, locale?: string): string {
+  const options: Intl.NumberFormatOptions = currency
+    ? { style: 'currency', currency, currencyDisplay: 'code' }
+    : { minimumFractionDigits: 2, maximumFractionDigits: 2 };
+  const formatter = new Intl.NumberFormat(locale ?? 'en', options);
+  const digits = formatter.resolvedOptions().maximumFractionDigits ?? 2;
   const scale = 10n ** BigInt(digits);
   const magnitude = amount < 0n ? -amount : amount;
   const whole = magnitude / scale;
   const fraction = (magnitude % scale).toString().padStart(digits, '0');
   if (locale) {
-    const formatter = new Intl.NumberFormat(locale, { style: 'currency', currency, currencyDisplay: 'code' });
     const fractionFormat = new Intl.NumberFormat(locale, { useGrouping: false });
     const signedWhole = amount < 0n ? (whole ? -whole : -0) : whole;
     return formatter.formatToParts(signedWhole).map((part) => part.type === 'fraction'
       ? Array.from(fraction, (digit) => fractionFormat.format(Number(digit))).join('') : part.value).join('');
   }
-  return `${currency} ${amount < 0n ? '-' : ''}${whole}${digits ? `.${fraction}` : ''}`;
+  return `${currency ? `${currency} ` : ''}${amount < 0n ? '-' : ''}${whole}${digits ? `.${fraction}` : ''}`;
 }
