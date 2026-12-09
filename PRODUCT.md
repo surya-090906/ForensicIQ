@@ -20,11 +20,11 @@ The product emphasizes source provenance, human review, and showing which conclu
 
 ## Operating Context
 
-The current increment covers creating a case, listing cases assigned to the authenticated investigator, and opening a case workspace. The current API uses a local synthetic demo and SQLite.
+The service covers creating a case, listing assigned cases, evidence ingestion with an evidence passport, and investigation views (typed lookup, source-linked graph, timeline, basic findings). The current API uses a local synthetic demo and SQLite.
 
 ## Capabilities and Constraints
 
-The existing service supports authenticated case creation and membership-scoped case reads. The assigned-case list and React workspace are the next planned increment. All access checks remain server-side. Development uses synthetic data only; local demo bearer tokens are not production identity management.
+The existing service supports authenticated case creation and membership-scoped case reads. Claim review and invalidation is the next planned increment. All access checks remain server-side. Development uses synthetic data only; local demo bearer tokens are not production identity management.
 
 ## Evidence on Hand
 

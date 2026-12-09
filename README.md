@@ -80,6 +80,21 @@ Originals are written under `data/evidence` or `FORENSICIQ_EVIDENCE_DIR`; both s
 outside Git. The reviewer identity can read evidence for assigned cases but cannot
 ingest it. Use synthetic files only.
 
+## Investigation views
+
+Each ingest also extracts typed identifiers (email, phone, IPv4, URL) with the
+source locator. Read-only routes, scoped to the case like the evidence routes, are
+specified in `docs/investigation-api.md`:
+
+- `GET /api/v1/cases/{id}/identifiers?kind=&value=` exact typed lookup
+- `GET /api/v1/cases/{id}/graph` evidence and identifier nodes with source-linked edges
+- `GET /api/v1/cases/{id}/timeline` events; an offset-less time stays unknown
+  (`utc: null`, see `docs/timeline-semantics.md`)
+- `GET /api/v1/cases/{id}/findings` rule output with limitations and review status
+
+A shared identifier is a lead, not proof of common ownership; people are never
+merged automatically. The workspace shows these as Lookup, Graph, Timeline and
+Findings tabs for the selected case.
 ## Run the case workspace
 
 Start the Rust demo API as above. With Node.js 24 and npm, open another terminal
