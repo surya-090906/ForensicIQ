@@ -88,3 +88,11 @@ test rows separate. `data/` is ignored by Git.
   structured outputs, citation support, and abstentions with the Kaggle run.
   Store approved artifacts outside Git. Rust calls `llama.cpp` over loopback
   and validates drafts and citations; the case workflow stays usable offline.
+
+## Optional Groq fallback
+
+`GROQ_API_KEY` in `.env` (placeholder in `.env.example`) enables a hosted backup
+for model suggestions when the local or Kaggle-trained model is unavailable. Rules:
+synthetic or minimized input only, never real evidence; output is a draft that
+deterministic checks and human review still gate; the app must work with the key
+blank. Create a key at https://console.groq.com/keys and keep it out of Git.
