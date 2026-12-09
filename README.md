@@ -51,6 +51,35 @@ cannot create cases or read unassigned cases, and receives an empty assigned lis
 This build is for synthetic data only; its local bearer credentials are a development
 stand-in for user accounts.
 
+## Ingest synthetic evidence
+
+With the API running, upload a small CSV, JSON, or TXT file to an assigned case.
+Files are capped at 2 MiB:
+
+```powershell
+$headers = @{
+    Authorization = "Bearer $env:FORENSICIQ_INVESTIGATOR_TOKEN"
+    'Idempotency-Key' = 'demo-collection-1'
+}
+$body = "alpha`nbeta`ngamma`n"
+$evidence = Invoke-RestMethod "http://127.0.0.1:3000/api/v1/cases/$($case.id)/evidence?filename=synthetic-notes.txt" `
+    -Method Post -Headers $headers -ContentType text/plain -Body $body
+$evidence | Format-List
+Invoke-RestMethod "http://127.0.0.1:3000/api/v1/cases/$($case.id)/evidence" -Headers $headers
+Invoke-RestMethod "http://127.0.0.1:3000/api/v1/cases/$($case.id)/evidence/$($evidence.id)" -Headers $headers
+```
+
+Each ingest stores a byte-identical copy, the SHA-256 of the original bytes, a
+`collected` custody event, and locator-backed observations (`row:N` for CSV, `$` or
+`$[N]` for JSON, `line:N` for TXT). A parse failure still records the original hash
+and custody event with `parse_status: failed` and no observations. Replaying an
+upload with the same `Idempotency-Key` returns the first result, while a new key
+with identical bytes creates a separate evidence item and custody event.
+
+Originals are written under `data/evidence` or `FORENSICIQ_EVIDENCE_DIR`; both stay
+outside Git. The reviewer identity can read evidence for assigned cases but cannot
+ingest it. Use synthetic files only.
+
 ## Run the case workspace
 
 Start the Rust demo API as above. With Node.js 24 and npm, open another terminal
