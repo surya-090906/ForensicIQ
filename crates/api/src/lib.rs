@@ -14,7 +14,10 @@ use subtle::ConstantTimeEq;
 use uuid::Uuid;
 
 mod evidence;
+mod findings;
+mod graph;
 pub mod timeline;
+mod timeline_view;
 
 pub use evidence::{EvidenceStore, FsEvidenceStore, StoreFuture};
 
@@ -161,6 +164,12 @@ pub fn app(state: AppState) -> Router {
             "/api/v1/cases/{id}/identifiers",
             get(evidence::identifiers::list_identifiers),
         )
+        .route("/api/v1/cases/{id}/graph", get(graph::get_graph))
+        .route(
+            "/api/v1/cases/{id}/timeline",
+            get(timeline_view::get_timeline),
+        )
+        .route("/api/v1/cases/{id}/findings", get(findings::get_findings))
         .route_layer(middleware::from_fn(no_store))
         .route("/health/live", get(|| async { StatusCode::NO_CONTENT }))
         .with_state(state)

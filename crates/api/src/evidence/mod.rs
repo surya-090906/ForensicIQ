@@ -252,7 +252,11 @@ pub(crate) async fn get_evidence(
     }))
 }
 
-async fn require_member(pool: &SqlitePool, case_id: &str, actor: &Actor) -> Result<(), StatusCode> {
+pub(crate) async fn require_member(
+    pool: &SqlitePool,
+    case_id: &str,
+    actor: &Actor,
+) -> Result<(), StatusCode> {
     let found = sqlx::query_as::<_, (i64,)>(
         "SELECT 1 FROM cases c
          JOIN case_members m
