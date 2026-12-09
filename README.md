@@ -10,6 +10,12 @@ plan](docs/engineering-plan.md) for scope, research, and acceptance criteria.
 See [Kaggle and Hugging Face setup](docs/model-development.md) for credential
 locations, the Kaggle GPU smoke notebook, and the Rust/Python split.
 
+Case questions use deterministic retrieval by default. Set
+`FORENSICIQ_MODEL_PROVIDER=local` and point `FORENSICIQ_LOCAL_MODEL_URL` at the
+loopback llama.cpp API base, including `/v1`, to enable drafts. For synthetic cases,
+`FORENSICIQ_MODEL_PROVIDER=groq` requires `FORENSICIQ_HOSTED_MODEL_OPT_IN=synthetic-only`
+and `GROQ_API_KEY`. `GROQ_MODEL` defaults to `openai/gpt-oss-20b`.
+
 ## Run the synthetic demo API
 
 Install [Rust through rustup](https://rustup.rs/); the repository pins the toolchain.
