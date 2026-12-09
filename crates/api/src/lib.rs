@@ -6,7 +6,7 @@ use axum::{
     http::{HeaderValue, StatusCode, header, request::Parts},
     middleware::{self, Next},
     response::{IntoResponse, Response},
-    routing::get,
+    routing::{get, post},
 };
 use serde::{Deserialize, Serialize};
 use sqlx::SqlitePool;
@@ -14,6 +14,7 @@ use subtle::ConstantTimeEq;
 use uuid::Uuid;
 
 mod claims;
+mod corrections;
 mod evidence;
 mod findings;
 mod graph;
@@ -176,6 +177,10 @@ pub fn app(state: AppState) -> Router {
             get(claims::list_claims)
                 .post(claims::create_claim)
                 .layer(DefaultBodyLimit::max(32 * 1024)),
+        )
+        .route(
+            "/api/v1/cases/{id}/observations/{observation_id}/corrections",
+            post(corrections::correct_observation).layer(DefaultBodyLimit::max(128 * 1024)),
         )
         .route_layer(middleware::from_fn(no_store))
         .route("/health/live", get(|| async { StatusCode::NO_CONTENT }))

@@ -14,8 +14,8 @@ use sqlx::{
 };
 use tower::ServiceExt;
 
-const INVESTIGATOR: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
-const REVIEWER: &str = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+pub const INVESTIGATOR: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+pub const REVIEWER: &str = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
 
 struct TestStore;
 
@@ -51,7 +51,7 @@ pub async fn fixture() -> (Router, SqlitePool) {
     )
 }
 
-async fn request(app: &Router, method: &str, path: &str, token: &str, body: &str) -> Response {
+pub async fn request(app: &Router, method: &str, path: &str, token: &str, body: &str) -> Response {
     app.clone()
         .oneshot(
             Request::builder()
@@ -66,7 +66,7 @@ async fn request(app: &Router, method: &str, path: &str, token: &str, body: &str
         .unwrap()
 }
 
-async fn json(response: Response) -> Value {
+pub async fn json(response: Response) -> Value {
     let bytes = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
     serde_json::from_slice(&bytes).unwrap()
 }

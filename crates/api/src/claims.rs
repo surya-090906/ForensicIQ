@@ -26,12 +26,20 @@ struct ClaimSource {
     role: String,
 }
 
+#[derive(Serialize)]
+struct ClaimSourceWithRevision {
+    #[serde(flatten)]
+    source: ClaimSource,
+    revision: i64,
+}
+
 #[derive(Serialize, sqlx::FromRow)]
 struct Claim {
     id: String,
     proposition: String,
     kind: String,
     status: String,
+    stale_reason: Option<String>,
     version: i64,
     created_by: String,
     created_at: String,
@@ -41,7 +49,7 @@ struct Claim {
 pub(crate) struct ClaimWithSources {
     #[serde(flatten)]
     claim: Claim,
-    sources: Vec<ClaimSource>,
+    sources: Vec<ClaimSourceWithRevision>,
 }
 
 pub(crate) async fn create_claim(
@@ -91,7 +99,7 @@ pub(crate) async fn create_claim(
     let claim = sqlx::query_as::<_, Claim>(
         "INSERT INTO claims (organization_id, case_id, id, proposition, kind, created_by)
          VALUES (?, ?, ?, ?, ?, ?)
-         RETURNING id, proposition, kind, status, version, created_by, created_at",
+         RETURNING id, proposition, kind, status, stale_reason, version, created_by, created_at",
     )
     .bind(DEMO_ORGANIZATION)
     .bind(&case_id)
@@ -102,31 +110,34 @@ pub(crate) async fn create_claim(
     .fetch_one(&mut *transaction)
     .await
     .map_err(db_error)?;
-    for source in &input.sources {
-        let result = sqlx::query(
+    let mut sources = Vec::with_capacity(input.sources.len());
+    for source in input.sources {
+        let revision = sqlx::query_scalar(
             "INSERT INTO claim_sources (organization_id, case_id, claim_id, observation_id, role)
              SELECT organization_id, case_id, ?, id, ? FROM observations
-             WHERE organization_id = ? AND case_id = ? AND id = ?",
+             WHERE organization_id = ? AND case_id = ? AND id = ?
+             RETURNING COALESCE((
+                 SELECT MAX(r.revision) FROM observation_revisions r
+                 WHERE r.organization_id = claim_sources.organization_id
+                   AND r.case_id = claim_sources.case_id
+                   AND r.observation_id = claim_sources.observation_id
+             ), 0)",
         )
         .bind(&id)
         .bind(&source.role)
         .bind(DEMO_ORGANIZATION)
         .bind(&case_id)
         .bind(&source.observation_id)
-        .execute(&mut *transaction)
+        .fetch_optional(&mut *transaction)
         .await
-        .map_err(db_error)?;
-        if result.rows_affected() == 0 {
-            return Err(invalid());
-        }
+        .map_err(db_error)?
+        .ok_or_else(invalid)?;
+        sources.push(ClaimSourceWithRevision { source, revision });
     }
     transaction.commit().await.map_err(db_error)?;
     Ok((
         StatusCode::CREATED,
-        Json(ClaimWithSources {
-            claim,
-            sources: input.sources,
-        }),
+        Json(ClaimWithSources { claim, sources }),
     ))
 }
 
@@ -139,30 +150,43 @@ pub(crate) async fn list_claims(
         .map_err(|_| StatusCode::NOT_FOUND)?
         .to_string();
     require_member(&state.pool, &case_id, &actor).await?;
+    let mut transaction = state.pool.begin().await.map_err(database_error)?;
     let claims = sqlx::query_as::<_, Claim>(
-        "SELECT id, proposition, kind, status, version, created_by, created_at
+        "SELECT id, proposition, kind, status, stale_reason, version, created_by, created_at
          FROM claims WHERE organization_id = ? AND case_id = ? ORDER BY created_at, id",
     )
     .bind(DEMO_ORGANIZATION)
     .bind(&case_id)
-    .fetch_all(&state.pool)
+    .fetch_all(&mut *transaction)
     .await
     .map_err(database_error)?;
-    let rows = sqlx::query_as::<_, (String, String, String)>(
-        "SELECT claim_id, observation_id, role FROM claim_sources
-         WHERE organization_id = ? AND case_id = ? ORDER BY claim_id, observation_id",
+    let rows = sqlx::query_as::<_, (String, String, String, i64)>(
+        "SELECT s.claim_id, s.observation_id, s.role, COALESCE((
+             SELECT MAX(r.revision) FROM observation_revisions r
+             WHERE r.organization_id = s.organization_id AND r.case_id = s.case_id
+               AND r.observation_id = s.observation_id
+         ), 0)
+         FROM claim_sources s WHERE s.organization_id = ? AND s.case_id = ?
+         ORDER BY s.claim_id, s.observation_id",
     )
     .bind(DEMO_ORGANIZATION)
     .bind(&case_id)
-    .fetch_all(&state.pool)
+    .fetch_all(&mut *transaction)
     .await
     .map_err(database_error)?;
+    transaction.commit().await.map_err(database_error)?;
     let mut sources = HashMap::<_, Vec<_>>::new();
-    for (claim_id, observation_id, role) in rows {
-        sources.entry(claim_id).or_default().push(ClaimSource {
-            observation_id,
-            role,
-        });
+    for (claim_id, observation_id, role, revision) in rows {
+        sources
+            .entry(claim_id)
+            .or_default()
+            .push(ClaimSourceWithRevision {
+                source: ClaimSource {
+                    observation_id,
+                    role,
+                },
+                revision,
+            });
     }
     Ok(Json(
         claims
