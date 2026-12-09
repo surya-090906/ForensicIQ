@@ -21,6 +21,7 @@ import type { Preferences } from './views/Settings';
 import { Cases } from './views/Cases';
 import { Dashboard } from './views/Dashboard';
 import { GapsView } from './views/Gaps';
+import { WhatIfView } from './views/WhatIf';
 import { EvidenceSource, EvidenceView } from './views/Evidence';
 import { HandoverView } from './views/Handover';
 import { ManifestView } from './views/Manifest';
@@ -275,6 +276,9 @@ function Shell({ preferences, changePreference, resetPreferences }: {
           role={role} setRole={setRole} />}
         {casePage === 'handover' && token && caseId && <HandoverView key={caseId} token={token} caseId={caseId} />}
         {casePage === 'gaps' && token && caseId && <GapsView key={caseId} token={token} caseId={caseId} />}
+        {casePage === 'what-if' && token && caseId && <WhatIfView
+          key={JSON.stringify([caseId, route.evidenceId, route.observationId])} token={token} caseId={caseId}
+          evidenceId={route.evidenceId} observationId={route.observationId} />}
         {casePage === 'search' && token && (caseId
           ? <SearchView key={JSON.stringify([caseId, route.query, searchVersion])} token={token} caseId={caseId}
             initialQuery={route.query} />

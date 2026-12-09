@@ -382,7 +382,8 @@ textarea[aria-invalid='true'] {
   margin-top: 1.125rem;
 }
 
-button:not(.case-row) {
+button:not(.case-row),
+.action-link {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -405,13 +406,17 @@ button:not(.case-row):hover:not(:disabled) {
   border-color: var(--accent-hover);
 }
 
-button.secondary {
+.action-link { text-decoration: none; }
+
+button.secondary,
+.action-link.secondary {
   background: var(--surface);
   color: var(--ink);
   border-color: var(--border-strong);
 }
 
-button.secondary:hover:not(:disabled) {
+button.secondary:hover:not(:disabled),
+.action-link.secondary:hover {
   background: var(--surface-hover);
   border-color: var(--ink-muted);
 }

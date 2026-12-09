@@ -570,9 +570,46 @@ export type AuditPage = { events: AuditEvent[]; next_after: number | null };
 export type AuditVerification = { valid: true; events: number }
   | { valid: false; first_invalid_sequence: number; reason: string };
 
-export function getAudit(token: string, caseId: string, signal: AbortSignal, after = 0) {
-  const search = new URLSearchParams({ after: String(after), limit: '50' });
+export function getAudit(token: string, caseId: string, signal: AbortSignal, after = 0, limit = 50) {
+  const search = new URLSearchParams({ after: String(after), limit: String(limit) });
   return request<AuditPage>(investigationPath(caseId, 'audit', search.toString()), token, signal);
+}
+
+export type WhatIfExclusions = {
+  exclude_evidence_ids: string[];
+  exclude_observation_ids: string[];
+};
+
+type RuleChange = { rule_id: string; subject: string };
+type RuleDiff = { added: RuleChange[]; removed: RuleChange[] };
+
+export type WhatIfScenario = {
+  baseline_version: { last_audit_sequence: number; claims_version_sum: number };
+  exclusions: WhatIfExclusions;
+  notice: string;
+  diff: {
+    graph: { nodes_removed: string[]; nodes_no_longer_shared: string[]; edges_removed: number };
+    findings: RuleDiff;
+    gaps: RuleDiff;
+    claims: {
+      claim_id: string;
+      proposition: string;
+      would_lose_support: boolean;
+      remaining_supporting_sources: number;
+      would_have_no_support_left: boolean;
+    }[];
+    transactions: {
+      transaction_id: string;
+      source_count_before: number;
+      source_count_after: number;
+      would_be_unsupported: boolean;
+    }[];
+    recovery_unaffected: true;
+  };
+};
+
+export function runWhatIf(token: string, caseId: string, exclusions: WhatIfExclusions, signal: AbortSignal) {
+  return request<WhatIfScenario>(investigationPath(caseId, 'what-if'), token, signal, exclusions);
 }
 
 export function getManifest(token: string, caseId: string, signal: AbortSignal) {

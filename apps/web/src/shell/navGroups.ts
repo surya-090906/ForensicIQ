@@ -2,7 +2,7 @@ import type { Page } from './routes';
 
 const staffGroups = [
   ['workspace', ['cases', 'complaints', 'evidence', 'search', 'lookup', 'graph', 'timeline', 'findings']],
-  ['review', ['claims', 'gaps', 'ledger', 'recovery', 'audit', 'manifest', 'tasks', 'requests', 'handover']],
+  ['review', ['claims', 'gaps', 'what-if', 'ledger', 'recovery', 'audit', 'manifest', 'tasks', 'requests', 'handover']],
   ['assist', ['assistant', 'playbooks', 'settings']],
 ] as const;
 
