@@ -34,3 +34,26 @@ jobs:
       - run: npm run typecheck
       - run: npm run build
       - run: npm test
+
+  smoke:
+    # Starts the real binary (migrations on a file database, env wiring) and drives it over HTTP.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: rustup show
+      - run: cargo build --locked -p forensiciq-api
+      - name: Start the API
+        run: |
+          echo "FORENSICIQ_INVESTIGATOR_TOKEN=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+          echo "FORENSICIQ_REVIEWER_TOKEN=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+      - name: Run the demo against it
+        run: |
+          ./target/debug/forensiciq-api > api.log 2>&1 &
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:3000/health/live && break; sleep 1; done
+          curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:3000/api/v1/cases | grep -qx 401
+          pwsh -File scripts/demo.ps1 | tee demo.out
+          grep -q 'sha256=' demo.out
+          grep -q 'shared-identifier' demo.out
+          grep -q '"utc": null' demo.out
+      - if: failure()
+        run: cat api.log
