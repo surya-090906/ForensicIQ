@@ -30,6 +30,30 @@ export interface IdentifierList {
   items: Identifier[];
 }
 
+export interface SearchHit {
+  evidence_id: string;
+  filename: string;
+  observation_id: string;
+  locator: string;
+  snippet: string;
+  matched_terms: string[];
+  observation_revision: number;
+  corrected: boolean;
+}
+
+export interface SearchResults {
+  hits: SearchHit[];
+  identifier_matches: Identifier[];
+  next_cursor: string | null;
+}
+
+export interface SearchQuery {
+  q: string;
+  evidence_id?: string;
+  filename?: string;
+  after?: string;
+}
+
 export interface GraphNode {
   id: string;
   kind: 'evidence' | 'identifier';
@@ -397,6 +421,14 @@ export function getIdentifiers(
     token,
     signal,
   );
+}
+
+export function searchCase(token: string, caseId: string, query: SearchQuery, signal: AbortSignal) {
+  const params = new URLSearchParams({ q: query.q });
+  if (query.evidence_id) params.set('evidence_id', query.evidence_id);
+  if (query.filename) params.set('filename', query.filename);
+  if (query.after) params.set('after', query.after);
+  return request<SearchResults>(investigationPath(caseId, 'search', params.toString()), token, signal);
 }
 
 export function getGraph(token: string, caseId: string, signal: AbortSignal) {

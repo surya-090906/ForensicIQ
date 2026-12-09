@@ -53,6 +53,8 @@ button:disabled { cursor: not-allowed; }
   align-items: center; justify-content: space-between; gap: 0.65rem 1rem;
   border-bottom: 1px solid var(--border); background: var(--surface); }
 .breadcrumb { min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
+.top-search { display: flex; align-items: center; gap: 0.45rem; flex: 1 1 12rem; max-width: 21rem; }
+.top-search input { min-width: 0; }
 .top-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 0.45rem; }
 .top-controls select { width: auto; min-height: 2.5rem; }
 .top-controls .connection { font-size: 0.82rem; color: var(--ink-secondary); margin-right: 0.4rem; }

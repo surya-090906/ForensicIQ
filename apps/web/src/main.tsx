@@ -9,7 +9,7 @@ import { Icon } from './shell/Icon';
 import { Navigation, pages } from './shell/Navigation';
 import { Palette } from './shell/Palette';
 import { clearPreferences, preferenceKeys, readPreference, readSidebar, saveSidebar, writePreference } from './shell/preferences';
-import { casePages, href, parseHash } from './shell/routes';
+import { casePages, href, parseHash, searchHref } from './shell/routes';
 import type { Page } from './shell/routes';
 import { useLoad } from './ui';
 import { Assistant } from './views/Assistant';
@@ -27,6 +27,7 @@ import { CaseInvestigation } from './views/Investigation';
 import type { DemoRole } from './views/Investigation';
 import { TasksView } from './views/Tasks';
 import { RequestsView } from './views/Requests';
+import { SearchView } from './views/Search';
 import './styles.css';
 import './shell/shell.css';
 
@@ -81,6 +82,7 @@ function Shell({ preferences, changePreference, resetPreferences }: {
   const [assistant, setAssistant] = useState(false);
   const [voiceRequest, setVoiceRequest] = useState(0);
   const [reload, setReload] = useState(0);
+  const [searchVersion, setSearchVersion] = useState(0);
   const content = useRef<HTMLElement>(null);
   const route = parseHash(hash);
   const caseId = token ? route.caseId ?? lastCase : undefined;
@@ -181,6 +183,18 @@ function Shell({ preferences, changePreference, resetPreferences }: {
           {selected && <><a href={href('cases', caseId)}>{selected.title}</a><span aria-hidden="true"> / </span></>}
           <span>{t(route.page)}</span>
         </div>
+        {caseId && <form className="top-search" role="search" aria-label={t('search')} onSubmit={(event) => {
+          event.preventDefault();
+          const query = String(new FormData(event.currentTarget).get('q') ?? '').trim();
+          if (!query) return;
+          const target = searchHref(caseId, query);
+          if (window.location.hash === target) setSearchVersion((version) => version + 1);
+          else window.location.hash = target;
+        }}>
+          <input type="search" name="q" aria-label={t('searchEvidence')} placeholder={t('searchEvidence')}
+            autoComplete="off" spellCheck={false} required />
+          <button className="secondary icon-control" aria-label={t('search')}><Icon name="search" /></button>
+        </form>}
         <div className="top-controls">
           <span className="connection" role="status">{!token ? t('disconnected')
             : cases.status === 'loading' ? t('connecting') : cases.status === 'ready'
@@ -224,6 +238,10 @@ function Shell({ preferences, changePreference, resetPreferences }: {
           role={role} setRole={setRole} />}
         {casePage === 'handover' && token && caseId && <HandoverView key={caseId} token={token} caseId={caseId} />}
         {casePage === 'gaps' && token && caseId && <GapsView key={caseId} token={token} caseId={caseId} />}
+        {casePage === 'search' && token && (caseId
+          ? <SearchView key={JSON.stringify([caseId, route.query, searchVersion])} token={token} caseId={caseId}
+            initialQuery={route.query} />
+          : pickCase)}
         {casePage === 'evidence' && token && caseId && (route.evidenceId
           ? <EvidenceSource key={`${caseId}/${route.evidenceId}`} token={token} caseId={caseId}
             evidenceId={route.evidenceId} observationId={route.observationId} />

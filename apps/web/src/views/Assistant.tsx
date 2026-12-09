@@ -4,7 +4,7 @@ import { ApiError, askCase } from '../api';
 import type { Answer } from '../api';
 import { useLocale } from '../i18n/context';
 import type { Message } from '../i18n/messages';
-import { href, sourceHref } from '../shell/routes';
+import { href, searchHref, sourceHref } from '../shell/routes';
 import type { CasePage } from '../shell/routes';
 import { voiceCommand } from '../shell/voiceCommands';
 import { useVoice } from '../shell/useVoice';
@@ -95,6 +95,8 @@ export function Assistant({ token, caseId, visible, docked, voiceRequest, voiceE
                   <a href={sourceHref(caseId, citation.evidence_id, citation.observation_id)} onClick={onClose}>
                     {t('evidence')} {citation.evidence_id.slice(0, 8)} · {citation.locator}
                   </a>
+                  {' · '}
+                  <a href={searchHref(caseId, turn.question)} onClick={onClose}>{t('searchValue')}</a>
                 </li>)}</ul>
               </> : <p className="muted">{t('noSources')}</p>}
               {voiceEnabled && turn.reply.answer && voice.canRead && <button className="secondary"
