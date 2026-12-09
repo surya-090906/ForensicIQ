@@ -10,6 +10,7 @@ use forensiciq_api::{
     AppState, DemoCredentials, EvidenceStore, FsEvidenceStore, StoreFuture, app, migrate,
 };
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 use sqlx::{
     SqlitePool,
     sqlite::{SqliteConnectOptions, SqlitePoolOptions},
@@ -106,6 +107,25 @@ async fn json(response: Response) -> Value {
         .await
         .unwrap();
     serde_json::from_slice(&bytes).unwrap()
+}
+
+fn files_under(root: &std::path::Path) -> usize {
+    let mut count = 0;
+    let mut pending = vec![root.to_path_buf()];
+    while let Some(directory) = pending.pop() {
+        let Ok(entries) = std::fs::read_dir(&directory) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                pending.push(path);
+            } else {
+                count += 1;
+            }
+        }
+    }
+    count
 }
 
 async fn create_case(app: &Router) -> String {
@@ -315,6 +335,17 @@ async fn repeated_collection_keeps_separate_custody_and_retry_replays() {
     assert_eq!(replay["id"], first["id"]);
     assert_eq!(replay["observation_count"], 3);
 
+    let mismatch = request(
+        &fixture.app,
+        "POST",
+        &path,
+        Some(INVESTIGATOR),
+        &[("idempotency-key", "collect-1")],
+        "different bytes",
+    )
+    .await;
+    assert_eq!(mismatch.status(), StatusCode::CONFLICT);
+
     let listed = json(
         send(
             &fixture.app,
@@ -362,11 +393,68 @@ async fn storage_failure_is_not_acknowledged_and_leaves_no_row() {
 }
 
 #[tokio::test]
+async fn non_utf8_upload_keeps_the_raw_hash_without_observations() {
+    let fixture = fixture().await;
+    let case_id = create_case(&fixture.app).await;
+    let bytes = vec![0xff, 0xfe, 0x00, 0x41];
+    let sha256 = hex::encode(Sha256::digest(&bytes));
+    let upload = Request::builder()
+        .method("POST")
+        .uri(format!("/api/v1/cases/{case_id}/evidence?filename=raw.txt"))
+        .header(header::AUTHORIZATION, format!("Bearer {INVESTIGATOR}"))
+        .body(Body::from(bytes))
+        .unwrap();
+    let response = fixture.app.clone().oneshot(upload).await.unwrap();
+    assert_eq!(response.status(), StatusCode::CREATED);
+    let evidence = json(response).await;
+    assert_eq!(evidence["sha256"], sha256);
+    assert_eq!(evidence["size_bytes"], 4);
+    assert_eq!(evidence["parse_status"], "failed");
+    assert_eq!(evidence["parse_detail"], "input is not valid UTF-8");
+    assert_eq!(evidence["observation_count"], 0);
+}
+
+#[tokio::test]
+async fn database_failure_after_storage_removes_the_staged_original() {
+    let fixture = fixture().await;
+    let case_id = create_case(&fixture.app).await;
+    sqlx::query("DROP TABLE ingest_requests")
+        .execute(&fixture.pool)
+        .await
+        .unwrap();
+    let response = request(
+        &fixture.app,
+        "POST",
+        &format!("/api/v1/cases/{case_id}/evidence?filename=notes.txt"),
+        Some(INVESTIGATOR),
+        &[("idempotency-key", "will-fail")],
+        NOTES,
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
+    let listed = json(
+        send(
+            &fixture.app,
+            "GET",
+            &format!("/api/v1/cases/{case_id}/evidence"),
+            Some(INVESTIGATOR),
+            "",
+        )
+        .await,
+    )
+    .await;
+    assert_eq!(listed, json!([]));
+    assert_eq!(files_under(&fixture.root), 0);
+}
+
+#[tokio::test]
 async fn ingestion_rejects_unsupported_inputs_and_scopes_access() {
     let fixture = fixture().await;
     let case_id = create_case(&fixture.app).await;
     let evidence_path = format!("/api/v1/cases/{case_id}/evidence");
     let list_path = evidence_path.clone();
+    let evidence = json(ingest(&fixture.app, &case_id, "notes.txt", NOTES).await).await;
+    let detail_path = format!("{evidence_path}/{}", evidence["id"].as_str().unwrap());
 
     assert_eq!(
         ingest(&fixture.app, &case_id, "notes.pdf", NOTES)
@@ -378,6 +466,31 @@ async fn ingestion_rejects_unsupported_inputs_and_scopes_access() {
         ingest(&fixture.app, &case_id, "notes.txt", "")
             .await
             .status(),
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    assert_eq!(
+        ingest(&fixture.app, &case_id, "..%2Fescape.txt", NOTES)
+            .await
+            .status(),
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    assert_eq!(
+        ingest(&fixture.app, &case_id, "a%5Cb.txt", NOTES)
+            .await
+            .status(),
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    assert_eq!(
+        request(
+            &fixture.app,
+            "POST",
+            &format!("{evidence_path}?filename=notes.txt"),
+            Some(INVESTIGATOR),
+            &[("idempotency-key", "")],
+            NOTES
+        )
+        .await
+        .status(),
         StatusCode::UNPROCESSABLE_ENTITY
     );
     assert_eq!(
@@ -425,6 +538,12 @@ async fn ingestion_rejects_unsupported_inputs_and_scopes_access() {
             .status(),
         StatusCode::NOT_FOUND
     );
+    assert_eq!(
+        send(&fixture.app, "GET", &detail_path, Some(REVIEWER), "")
+            .await
+            .status(),
+        StatusCode::NOT_FOUND
+    );
 
     sqlx::query(
         "INSERT INTO case_members (organization_id, case_id, actor_id)
@@ -452,6 +571,28 @@ async fn ingestion_rejects_unsupported_inputs_and_scopes_access() {
             .await
             .status(),
         StatusCode::OK
+    );
+    assert_eq!(
+        send(&fixture.app, "GET", &detail_path, Some(REVIEWER), "")
+            .await
+            .status(),
+        StatusCode::OK
+    );
+    let other_case = create_case(&fixture.app).await;
+    assert_eq!(
+        send(
+            &fixture.app,
+            "GET",
+            &format!(
+                "/api/v1/cases/{other_case}/evidence/{}",
+                evidence["id"].as_str().unwrap()
+            ),
+            Some(INVESTIGATOR),
+            ""
+        )
+        .await
+        .status(),
+        StatusCode::NOT_FOUND
     );
     assert_eq!(
         send(
