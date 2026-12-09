@@ -9,13 +9,14 @@ use axum::{
     routing::{get, post},
 };
 use serde::{Deserialize, Serialize};
-use sqlx::SqlitePool;
+use sqlx::{SqliteConnection, SqlitePool};
 use subtle::ConstantTimeEq;
 use uuid::Uuid;
 
 mod ask;
 mod audit;
 mod claims;
+mod complaints;
 mod corrections;
 mod evidence;
 mod findings;
@@ -40,12 +41,15 @@ const MAX_EVIDENCE_BYTES: usize = 2 * 1024 * 1024;
 pub struct DemoCredentials {
     investigator: String,
     reviewer: String,
+    victim: Option<String>,
+}
+
+fn valid_token(token: &str) -> bool {
+    token.len() == 64 && token.bytes().all(|byte| byte.is_ascii_hexdigit())
 }
 
 impl DemoCredentials {
     pub fn new(investigator: String, reviewer: String) -> io::Result<Self> {
-        let valid_token =
-            |token: &str| token.len() == 64 && token.bytes().all(|byte| byte.is_ascii_hexdigit());
         if !valid_token(&investigator) || !valid_token(&reviewer) || investigator == reviewer {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
@@ -55,7 +59,19 @@ impl DemoCredentials {
         Ok(Self {
             investigator,
             reviewer,
+            victim: None,
         })
+    }
+
+    pub fn with_victim(mut self, token: String) -> io::Result<Self> {
+        if !valid_token(&token) || token == self.investigator || token == self.reviewer {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "configure a distinct 64-character hexadecimal victim token",
+            ));
+        }
+        self.victim = Some(token);
+        Ok(self)
     }
 }
 
@@ -98,6 +114,7 @@ impl AppState {
 enum Actor {
     Investigator,
     Reviewer,
+    Victim,
 }
 
 impl Actor {
@@ -105,6 +122,7 @@ impl Actor {
         match self {
             Self::Investigator => "demo-investigator",
             Self::Reviewer => "demo-reviewer",
+            Self::Victim => "demo-victim",
         }
     }
 }
@@ -137,6 +155,14 @@ impl FromRequestParts<AppState> for Actor {
         }
         if bool::from(token.ct_eq(state.credentials.reviewer.as_bytes())) {
             return Ok(Self::Reviewer);
+        }
+        if state
+            .credentials
+            .victim
+            .as_ref()
+            .is_some_and(|victim| bool::from(token.ct_eq(victim.as_bytes())))
+        {
+            return Ok(Self::Victim);
         }
         Err(unauthorized())
     }
@@ -262,6 +288,30 @@ pub fn app(state: AppState) -> Router {
             "/api/v1/cases/{id}/observations/{observation_id}/corrections",
             post(corrections::correct_observation).layer(DefaultBodyLimit::max(128 * 1024)),
         )
+        .route(
+            "/api/v1/victim/complaints",
+            get(complaints::list_own)
+                .post(complaints::create)
+                .layer(DefaultBodyLimit::max(32 * 1024)),
+        )
+        .route("/api/v1/victim/complaints/{id}", get(complaints::get))
+        .route(
+            "/api/v1/victim/complaints/{id}/submit",
+            post(complaints::submit).layer(DefaultBodyLimit::max(8 * 1024)),
+        )
+        .route("/api/v1/complaints", get(complaints::list_staff))
+        .route(
+            "/api/v1/complaints/{id}/open-case",
+            post(complaints::open_case),
+        )
+        .route(
+            "/api/v1/cases/{id}/updates",
+            post(complaints::create_update).layer(DefaultBodyLimit::max(8 * 1024)),
+        )
+        .route(
+            "/api/v1/cases/{id}/updates/{uid}/approve",
+            post(complaints::approve_update),
+        )
         .route_layer(middleware::from_fn(no_store))
         .route("/health/live", get(|| async { StatusCode::NO_CONTENT }))
         .with_state(state)
@@ -279,6 +329,9 @@ async fn list_cases(
     actor: Actor,
     State(state): State<AppState>,
 ) -> Result<Json<Vec<Case>>, StatusCode> {
+    if matches!(actor, Actor::Victim) {
+        return Err(StatusCode::FORBIDDEN);
+    }
     let cases = sqlx::query_as::<_, Case>(
         "SELECT c.id, c.title, c.purpose, c.created_at
          FROM cases c
@@ -312,8 +365,19 @@ async fn create_case(
         return Err(StatusCode::UNPROCESSABLE_ENTITY);
     }
 
-    let id = Uuid::new_v4().to_string();
     let mut transaction = state.pool.begin().await.map_err(database_error)?;
+    let case = insert_case(&mut transaction, &actor, title, purpose).await?;
+    transaction.commit().await.map_err(database_error)?;
+    Ok((StatusCode::CREATED, Json(case)))
+}
+
+async fn insert_case(
+    db: &mut SqliteConnection,
+    actor: &Actor,
+    title: &str,
+    purpose: &str,
+) -> Result<Case, StatusCode> {
+    let id = Uuid::new_v4().to_string();
     let case = sqlx::query_as::<_, Case>(
         "INSERT INTO cases (organization_id, id, title, purpose) VALUES (?, ?, ?, ?)
          RETURNING id, title, purpose, created_at",
@@ -322,28 +386,18 @@ async fn create_case(
     .bind(&id)
     .bind(title)
     .bind(purpose)
-    .fetch_one(&mut *transaction)
+    .fetch_one(&mut *db)
     .await
     .map_err(database_error)?;
     sqlx::query("INSERT INTO case_members (organization_id, case_id, actor_id) VALUES (?, ?, ?)")
         .bind(DEMO_ORGANIZATION)
         .bind(&id)
         .bind(actor.id())
-        .execute(&mut *transaction)
+        .execute(&mut *db)
         .await
         .map_err(database_error)?;
-    crate::audit::record(
-        &mut transaction,
-        &id,
-        actor.id(),
-        "case.created",
-        "case",
-        &id,
-        "",
-    )
-    .await?;
-    transaction.commit().await.map_err(database_error)?;
-    Ok((StatusCode::CREATED, Json(case)))
+    crate::audit::record(db, &id, actor.id(), "case.created", "case", &id, "").await?;
+    Ok(case)
 }
 
 async fn get_case(
@@ -351,6 +405,9 @@ async fn get_case(
     State(state): State<AppState>,
     Path(id): Path<String>,
 ) -> Result<Json<Case>, StatusCode> {
+    if matches!(actor, Actor::Victim) {
+        return Err(StatusCode::NOT_FOUND);
+    }
     let id = Uuid::parse_str(&id).map_err(|_| StatusCode::NOT_FOUND)?;
     sqlx::query_as::<_, Case>(
         "SELECT c.id, c.title, c.purpose, c.created_at
