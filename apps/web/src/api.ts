@@ -78,13 +78,94 @@ export interface CaseFindings {
   findings: Finding[];
 }
 
+export interface ClaimSource {
+  observation_id: string;
+  role: 'supports' | 'contradicts';
+  revision: number;
+}
+
+export interface Claim {
+  id: string;
+  proposition: string;
+  kind: 'observation' | 'inference';
+  status: 'draft' | 'stale' | 'approved';
+  stale_reason: string | null;
+  version: number;
+  created_by: string;
+  created_at: string;
+  reviewed_by: string | null;
+  reviewed_at: string | null;
+  review_count: number;
+  sources: ClaimSource[];
+}
+
+export type ReviewDecision = 'approve' | 'reject';
+
+export interface ObservationCorrection {
+  content: string;
+  reason: string;
+}
+
+export interface CorrectionResult {
+  observation_id: string;
+  revision: number;
+  stale_claim_ids: string[];
+}
+
+interface EvidenceDetail {
+  filename: string;
+  observations: { id: string; locator: string; content: string }[];
+}
+
+export interface Transaction {
+  id: string;
+  provider: string;
+  provider_reference: string;
+  amount_minor: bigint;
+  currency: string;
+  direction: 'debit' | 'credit';
+  occurred_at: string | null;
+  created_by: string;
+  created_at: string;
+  sources: { observation_id: string; evidence_id: string; locator: string }[];
+  source_count: number;
+}
+
+export interface Ledger {
+  transactions: Transaction[];
+  open_exceptions: {
+    id: string;
+    provider: string;
+    provider_reference: string;
+    reason: string;
+    detail: string;
+    status: 'open';
+    created_at: string;
+  }[];
+}
+
+export interface RecoveryTotals {
+  loss_minor: bigint;
+  refunded_minor: bigint;
+  held_minor: bigint;
+  outstanding_minor: bigint;
+  unaccounted_minor: bigint;
+}
+
+export interface RecoverySummary {
+  transactions: (RecoveryTotals & { transaction_id: string; currency: string })[];
+  totals_by_currency: Record<string, RecoveryTotals>;
+}
+
 export class ApiError extends Error {
   readonly status?: number;
+  readonly blockedBy: string[];
 
-  constructor(message: string, status?: number) {
+  constructor(message: string, status?: number, blockedBy: string[] = []) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
+    this.blockedBy = blockedBy;
   }
 }
 
@@ -106,9 +187,13 @@ function statusMessage(status: number, path: string): string {
       ? 'The case endpoint is unavailable. Check the API version and proxy configuration.'
       : 'Case unavailable. It may no longer be assigned to this demo identity.';
     case 400: return 'The API could not read the request.';
-    case 413: return 'The case request is too large. Shorten the title or purpose.';
+    case 413: return path === casesPath
+      ? 'The case request is too large. Shorten the title or purpose.'
+      : 'The request is too large.';
     case 415: return 'The API expected a JSON request.';
-    case 422: return 'Use 1–120 characters for the title and 1–1,000 for the purpose.';
+    case 422: return path === casesPath
+      ? 'Use 1–120 characters for the title and 1–1,000 for the purpose.'
+      : 'The API rejected the submitted values.';
     case 500: return 'The API could not complete the request. Check the Rust server logs.';
     case 502:
     case 503:
@@ -117,7 +202,7 @@ function statusMessage(status: number, path: string): string {
   }
 }
 
-async function request<T>(path: string, token: string, signal: AbortSignal, input?: CaseInput): Promise<T> {
+async function request<T>(path: string, token: string, signal: AbortSignal, input?: object): Promise<T> {
   const normalizedToken = normalizeToken(token);
   let headers: Headers;
   try {
@@ -142,10 +227,28 @@ async function request<T>(path: string, token: string, signal: AbortSignal, inpu
     throw new ApiError('Network error. Check that the Rust demo server is running and try again.');
   }
 
-  if (!response.ok) throw new ApiError(statusMessage(response.status, path), response.status);
+  if (!response.ok) {
+    let blockedBy: string[] = [];
+    if (response.status === 409 && path.endsWith('/review')) {
+      const body = await response.json().catch(() => null) as { blocked_by?: unknown } | null;
+      if (Array.isArray(body?.blocked_by)) {
+        blockedBy = body.blocked_by.filter((code): code is string => typeof code === 'string');
+      }
+    }
+    const message = response.status === 409 && path.endsWith('/revalidate')
+      ? 'Only stale claims can be revalidated. Refresh the claims list and check the current status.'
+      : statusMessage(response.status, path);
+    throw new ApiError(message, response.status, blockedBy);
+  }
 
+  if (response.status === 204) return undefined as T;
   try {
-    return await response.json() as T;
+    return JSON.parse(await response.text(), (key, value: unknown, context?: { source?: string }) => {
+      if (!key.endsWith('_minor') || typeof value !== 'number') return value;
+      if (context?.source) return BigInt(context.source);
+      if (Number.isSafeInteger(value)) return BigInt(value);
+      throw new RangeError('Amount exceeds the browser’s exact integer range.');
+    }) as T;
   } catch (error) {
     if (signal.aborted || (error instanceof Error && error.name === 'AbortError')) throw error;
     throw new ApiError('The API returned an unreadable response.', response.status);
@@ -195,4 +298,48 @@ export function getTimeline(token: string, caseId: string, signal: AbortSignal) 
 
 export function getFindings(token: string, caseId: string, signal: AbortSignal) {
   return request<CaseFindings>(investigationPath(caseId, 'findings'), token, signal);
+}
+
+export function getClaims(token: string, caseId: string, signal: AbortSignal) {
+  return request<Claim[]>(investigationPath(caseId, 'claims'), token, signal);
+}
+
+export function reviewClaim(
+  token: string, caseId: string, claimId: string, decision: ReviewDecision, reason: string, signal: AbortSignal,
+) {
+  return request<void>(investigationPath(caseId, `claims/${encodeURIComponent(claimId)}/review`),
+    token, signal, { decision, reason });
+}
+
+export function revalidateClaim(token: string, caseId: string, claimId: string, reason: string, signal: AbortSignal) {
+  return request<void>(investigationPath(caseId, `claims/${encodeURIComponent(claimId)}/revalidate`),
+    token, signal, { reason });
+}
+
+export function correctObservation(
+  token: string, caseId: string, observationId: string, input: ObservationCorrection, signal: AbortSignal,
+) {
+  return request<CorrectionResult>(
+    investigationPath(caseId, `observations/${encodeURIComponent(observationId)}/corrections`), token, signal, input,
+  );
+}
+
+export async function getClaimSource(token: string, caseId: string, observationId: string, signal: AbortSignal) {
+  const evidence = await request<{ id: string }[]>(investigationPath(caseId, 'evidence'), token, signal);
+  for (const { id } of evidence) {
+    const detail = await request<EvidenceDetail>(
+      investigationPath(caseId, `evidence/${encodeURIComponent(id)}`), token, signal,
+    );
+    const observation = detail.observations.find((entry) => entry.id === observationId);
+    if (observation) return { filename: detail.filename, ...observation };
+  }
+  return null;
+}
+
+export function getTransactions(token: string, caseId: string, signal: AbortSignal) {
+  return request<Ledger>(investigationPath(caseId, 'transactions'), token, signal);
+}
+
+export function getRecovery(token: string, caseId: string, signal: AbortSignal) {
+  return request<RecoverySummary>(investigationPath(caseId, 'recovery'), token, signal);
 }
