@@ -81,8 +81,18 @@ button.mobile-menu:not(.case-row), .mobile-brand { display: none; }
 .assistant-notice.audit-invalid { background: var(--danger-bg); border-color: var(--danger-border); color: var(--danger); }
 .settings-panel input[type='checkbox'] { width: auto; }
 .settings-panel [role='status']:empty { margin: 0; }
+.task-row, .handover-summary { overflow-wrap: anywhere; }
 
 @media print {
+  .app-shell:has(.handover-summary) { display: block; color: #000; background: #fff; color-scheme: light; }
+  .app-shell:has(.handover-summary) > :not(.shell-body),
+  .app-shell:has(.handover-summary) .shell-body > :not(main),
+  .app-shell:has(.handover-summary) main > :not(h1, .handover-panel),
+  .handover-actions { display: none; }
+  .app-shell:has(.handover-summary) main { max-width: none; padding: 0; }
+  .handover-panel { background: #fff; border: 0; padding: 0; }
+  .handover-summary h3 { break-after: avoid; }
+  .handover-summary li { break-inside: avoid; }
   .app-shell:has(.playbooks-panel) { display: block; color: #000; background: #fff; }
   .app-shell:has(.playbooks-panel) :is(.desktop-rail, .shell-topbar, .ask-fab, .skip-link, .playbooks-search) {
     display: none;

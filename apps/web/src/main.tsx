@@ -20,8 +20,10 @@ import type { Preferences } from './views/Settings';
 import { Cases } from './views/Cases';
 import { Dashboard } from './views/Dashboard';
 import { EvidenceSource, EvidenceView } from './views/Evidence';
+import { HandoverView } from './views/Handover';
 import { CaseInvestigation } from './views/Investigation';
 import type { DemoRole } from './views/Investigation';
+import { TasksView } from './views/Tasks';
 import './styles.css';
 import './shell/shell.css';
 
@@ -213,6 +215,8 @@ function Shell({ preferences, changePreference, resetPreferences }: {
         }} />}
         {route.page === 'playbooks' && <PlaybooksView />}
         {casePage === 'audit' && token && caseId && <AuditView key={caseId} token={token} caseId={caseId} />}
+        {casePage === 'tasks' && token && caseId && <TasksView key={caseId} token={token} caseId={caseId} />}
+        {casePage === 'handover' && token && caseId && <HandoverView key={caseId} token={token} caseId={caseId} />}
         {casePage === 'evidence' && token && caseId && (route.evidenceId
           ? <EvidenceSource key={`${caseId}/${route.evidenceId}`} token={token} caseId={caseId}
             evidenceId={route.evidenceId} observationId={route.observationId} />

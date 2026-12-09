@@ -6,7 +6,7 @@ import { Icon } from './Icon';
 
 export const groups = [
   ['workspace', ['cases', 'evidence', 'lookup', 'graph', 'timeline', 'findings']],
-  ['review', ['claims', 'ledger', 'recovery', 'audit']],
+  ['review', ['claims', 'ledger', 'recovery', 'audit', 'tasks', 'handover']],
   ['assist', ['assistant', 'playbooks', 'settings']],
 ] as const;
 
