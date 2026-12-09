@@ -257,8 +257,8 @@ pub(crate) async fn get_evidence(
     }))
 }
 
-pub(crate) async fn require_member(
-    pool: &SqlitePool,
+pub(crate) async fn require_member<'e>(
+    executor: impl sqlx::SqliteExecutor<'e>,
     case_id: &str,
     actor: &Actor,
 ) -> Result<(), StatusCode> {
@@ -271,7 +271,7 @@ pub(crate) async fn require_member(
     .bind(DEMO_ORGANIZATION)
     .bind(case_id)
     .bind(actor.id())
-    .fetch_optional(pool)
+    .fetch_optional(executor)
     .await
     .map_err(database_error)?;
     found.map(|_| ()).ok_or(StatusCode::NOT_FOUND)

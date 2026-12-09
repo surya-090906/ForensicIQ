@@ -7,6 +7,7 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use serde::{Deserialize, Serialize};
+use sqlx::SqliteConnection;
 use uuid::Uuid;
 
 use crate::{Actor, AppState, DEMO_ORGANIZATION, database_error, evidence::require_member};
@@ -41,7 +42,7 @@ struct Allocation {
 }
 
 #[derive(Serialize)]
-struct Totals {
+pub(crate) struct Totals {
     loss_minor: i64,
     refunded_minor: i64,
     held_minor: i64,
@@ -81,7 +82,7 @@ struct TransactionRecovery {
 #[derive(Serialize)]
 pub(crate) struct RecoverySummary {
     transactions: Vec<TransactionRecovery>,
-    totals_by_currency: BTreeMap<String, Totals>,
+    pub(crate) totals_by_currency: BTreeMap<String, Totals>,
 }
 
 const ALLOCATIONS: &str = "
@@ -260,11 +261,19 @@ pub(crate) async fn get_recovery(
         .map_err(|_| StatusCode::NOT_FOUND)?
         .to_string();
     require_member(&state.pool, &case_id, &actor).await?;
+    let mut db = state.pool.acquire().await.map_err(database_error)?;
+    summarize(&mut db, &case_id).await.map(Json)
+}
+
+pub(crate) async fn summarize(
+    db: &mut SqliteConnection,
+    case_id: &str,
+) -> Result<RecoverySummary, StatusCode> {
     let rows = sqlx::query_as::<_, TransactionAllocation>(ALLOCATIONS)
         .bind(DEMO_ORGANIZATION)
-        .bind(&case_id)
+        .bind(case_id)
         .bind(None::<&str>)
-        .fetch_all(&state.pool)
+        .fetch_all(db)
         .await
         .map_err(database_error)?;
     let mut totals_by_currency = BTreeMap::<_, Allocation>::new();
@@ -283,11 +292,11 @@ pub(crate) async fn get_recovery(
             totals: row.allocation.into(),
         });
     }
-    Ok(Json(RecoverySummary {
+    Ok(RecoverySummary {
         transactions,
         totals_by_currency: totals_by_currency
             .into_iter()
             .map(|(currency, allocation)| (currency, allocation.into()))
             .collect(),
-    }))
+    })
 }

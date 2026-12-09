@@ -183,12 +183,37 @@ pub(crate) async fn verify(
         .map_err(|_| StatusCode::NOT_FOUND)?
         .to_string();
     require_member(&state.pool, &case_id, &actor).await?;
+    let mut db = state.pool.acquire().await.map_err(database_error)?;
+    let verification = verify_chain(&mut db, &case_id).await?;
+    Ok(Json(match verification.failure {
+        Some((sequence, reason)) => serde_json::json!({
+            "valid": false, "first_invalid_sequence": sequence, "reason": reason
+        }),
+        None => serde_json::json!({ "valid": true, "events": verification.events }),
+    }))
+}
+
+pub(crate) struct Verification {
+    pub(crate) last_sequence: i64,
+    pub(crate) failure: Option<(i64, &'static str)>,
+    events: usize,
+}
+
+pub(crate) async fn verify_chain(
+    db: &mut SqliteConnection,
+    case_id: &str,
+) -> Result<Verification, StatusCode> {
     let events = sqlx::query_as::<_, Event>(&format!("{EVENTS} ORDER BY sequence"))
         .bind(DEMO_ORGANIZATION)
-        .bind(&case_id)
-        .fetch_all(&state.pool)
+        .bind(case_id)
+        .fetch_all(db)
         .await
         .map_err(database_error)?;
+    let mut result = Verification {
+        last_sequence: events.last().map_or(0, |event| event.sequence),
+        events: events.len(),
+        failure: None,
+    };
     let mut previous_hash = GENESIS;
     for (index, event) in events.iter().enumerate() {
         let sequence = index as i64 + 1;
@@ -202,11 +227,8 @@ pub(crate) async fn verify(
             previous_hash = &event.event_hash;
             continue;
         };
-        return Ok(Json(serde_json::json!({
-            "valid": false, "first_invalid_sequence": sequence, "reason": reason
-        })));
+        result.failure = Some((sequence, reason));
+        break;
     }
-    Ok(Json(
-        serde_json::json!({ "valid": true, "events": events.len() }),
-    ))
+    Ok(result)
 }
