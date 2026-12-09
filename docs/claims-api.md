@@ -36,7 +36,7 @@ contains the latest correction reason for a stale claim and is null otherwise.
 Each source's `revision` is the latest observation revision, or 0 for an
 uncorrected observation. `reviewed_by` and `reviewed_at` describe the latest
 successful approval and are null until the first approval. `review_count`
-counts all recorded approvals and rejections.
+counts all recorded approvals, rejections, and revalidations.
 
 ## POST claim review
 
@@ -54,13 +54,30 @@ the status to `draft` and clears the correction reason.
 
 Approval returns `409` with a `blocked_by` array containing every applicable
 code. The codes are `stale` for a stale claim, `source_revision_changed` when a
-source is newer than its revision at citation or last approval, and
+source is newer than its revision at the latest approval or revalidation
+(or at citation if neither occurred), and
 `missing_support` for an observation claim without a supporting source.
 A blocked approval leaves the claim and its review history unchanged.
 
 ```json
 {"blocked_by":["stale","source_revision_changed"]}
 ```
+
+## POST claim revalidation
+
+`POST /api/v1/cases/{id}/claims/{claim_id}/revalidate` requires investigator
+membership. Assigned reviewers receive `403`. Non-members and claims missing
+from the case receive `404`. A claim that is not stale returns `409`.
+
+Send JSON with `reason` (1–500 characters) in a body up to 32 KiB. Unknown
+fields and invalid lengths return `422`.
+
+Success returns `204`. In one transaction the claim returns to `draft`, its
+stale reason is cleared, its version increases, and history records a
+`revalidated` decision with the investigator, reason, and timestamp.
+Revalidation saves the current source revisions as the baseline for approval.
+A reviewer must still approve the claim, and a later correction makes it stale
+again. Approval metadata continues to describe the latest successful approval.
 
 ## POST observation correction
 
