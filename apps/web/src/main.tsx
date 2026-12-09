@@ -1,68 +1,11 @@
 import { StrictMode, useEffect, useRef, useState } from 'react';
-import type { FormEvent, ReactNode } from 'react';
+import type { FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
-import { ApiError, createCase, getCase, listCases, normalizeToken } from './api';
+import { createCase, getCase, listCases, normalizeToken } from './api';
 import type { CaseInput, CaseRecord } from './api';
+import { CaseDate, Feedback, LoadingSkeleton, useLoad } from './ui';
+import { CaseInvestigation } from './views/Investigation';
 import './styles.css';
-
-type Load<T> =
-  | { status: 'loading' }
-  | { status: 'ready'; value: T }
-  | { status: 'error'; message: string; statusCode?: number };
-
-function useLoad<T>(load: (signal: AbortSignal) => Promise<T>, dependencies: readonly unknown[]) {
-  const [result, setResult] = useState<Load<T>>({ status: 'loading' });
-  useEffect(() => {
-    const controller = new AbortController();
-    setResult({ status: 'loading' });
-    load(controller.signal).then(
-      (value) => {
-        if (!controller.signal.aborted) setResult({ status: 'ready', value });
-      },
-      (error: unknown) => {
-        if (!controller.signal.aborted) {
-          const message = error instanceof Error ? error.message : 'Unexpected error.';
-          const statusCode = error instanceof ApiError ? error.status : undefined;
-          setResult({ status: 'error', message, statusCode });
-        }
-      },
-    );
-    return () => controller.abort();
-  }, dependencies);
-
-  return result;
-}
-
-function Feedback({ children }: { children: ReactNode }) {
-  return <p className="error" role="alert">{children}</p>;
-}
-
-function LoadingSkeleton({ label, rows }: { label: string; rows: number }) {
-  return (
-    <div className="panel-message" role="status">
-      <p className="muted">{label}</p>
-      <div className="skeleton-stack" aria-hidden="true">
-        {Array.from({ length: rows }, (_, index) => (
-          <div className="skeleton-line" key={index} />
-        ))}
-      </div>
-    </div>
-  );
-}
-
-const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeZone: 'UTC' });
-const dateTimeFormat = new Intl.DateTimeFormat(undefined, {
-  dateStyle: 'medium',
-  timeStyle: 'short',
-  timeZone: 'UTC',
-});
-
-function CaseDate({ value, includeTime = false }: { value: string; includeTime?: boolean }) {
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) return <span>{value}</span>;
-  const formatted = includeTime ? dateTimeFormat.format(parsed) : dateFormat.format(parsed);
-  return <time dateTime={value}>{formatted}</time>;
-}
 
 function App() {
   const [token, setToken] = useState('');
@@ -232,11 +175,14 @@ function CaseDetail({ token, id, onDisconnect }: { token: string; id: string; on
         </div>
       )}
       {result.status === 'ready' && (
-        <dl className="case-meta">
-          <div className="purpose"><dt>Purpose</dt><dd>{result.value.purpose}</dd></div>
-          <div><dt>Created (UTC)</dt><dd><CaseDate value={result.value.created_at} includeTime /></dd></div>
-          <div><dt>Case ID</dt><dd className="case-id">{result.value.id}</dd></div>
-        </dl>
+        <>
+          <dl className="case-meta">
+            <div className="purpose"><dt>Purpose</dt><dd>{result.value.purpose}</dd></div>
+            <div><dt>Created (UTC)</dt><dd><CaseDate value={result.value.created_at} includeTime /></dd></div>
+            <div><dt>Case ID</dt><dd className="case-id">{result.value.id}</dd></div>
+          </dl>
+          <CaseInvestigation token={token} caseId={result.value.id} />
+        </>
       )}
     </section>
   );
