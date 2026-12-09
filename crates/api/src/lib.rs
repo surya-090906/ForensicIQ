@@ -2,10 +2,11 @@ use std::{io, sync::Arc};
 
 use axum::{
     Json, Router,
-    extract::{DefaultBodyLimit, FromRequestParts, Path, State},
-    http::{StatusCode, header, request::Parts},
+    extract::{DefaultBodyLimit, FromRequestParts, Path, Request, State},
+    http::{HeaderValue, StatusCode, header, request::Parts},
+    middleware::{self, Next},
     response::{IntoResponse, Response},
-    routing::{get, post},
+    routing::get,
 };
 use serde::{Deserialize, Serialize};
 use sqlx::SqlitePool;
@@ -119,13 +120,43 @@ pub async fn migrate(pool: &SqlitePool) -> Result<(), sqlx::migrate::MigrateErro
 
 pub fn app(state: AppState) -> Router {
     Router::new()
-        .route("/health/live", get(|| async { StatusCode::NO_CONTENT }))
         .route(
             "/api/v1/cases",
-            post(create_case).layer(DefaultBodyLimit::max(16 * 1024)),
+            get(list_cases)
+                .post(create_case)
+                .layer(DefaultBodyLimit::max(16 * 1024)),
         )
         .route("/api/v1/cases/{id}", get(get_case))
+        .route_layer(middleware::from_fn(no_store))
+        .route("/health/live", get(|| async { StatusCode::NO_CONTENT }))
         .with_state(state)
+}
+
+async fn no_store(request: Request, next: Next) -> Response {
+    let mut response = next.run(request).await;
+    response
+        .headers_mut()
+        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    response
+}
+
+async fn list_cases(
+    actor: Actor,
+    State(state): State<AppState>,
+) -> Result<Json<Vec<Case>>, StatusCode> {
+    let cases = sqlx::query_as::<_, Case>(
+        "SELECT c.id, c.title, c.purpose, c.created_at
+         FROM cases c
+         JOIN case_members m ON m.organization_id = c.organization_id AND m.case_id = c.id
+         WHERE c.organization_id = ? AND m.actor_id = ?
+         ORDER BY c.created_at DESC, c.id DESC",
+    )
+    .bind(DEMO_ORGANIZATION)
+    .bind(actor.id())
+    .fetch_all(&state.pool)
+    .await
+    .map_err(database_error)?;
+    Ok(Json(cases))
 }
 
 async fn create_case(

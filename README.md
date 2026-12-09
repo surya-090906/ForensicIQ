@@ -42,12 +42,35 @@ $headers = @{ Authorization = "Bearer $env:FORENSICIQ_INVESTIGATOR_TOKEN" }
 $case = Invoke-RestMethod http://127.0.0.1:3000/api/v1/cases -Method Post `
     -Headers $headers -ContentType application/json `
     -Body '{"title":"Synthetic receipt review","purpose":"Verify a fictional receipt"}'
+Invoke-RestMethod http://127.0.0.1:3000/api/v1/cases -Headers $headers
 Invoke-RestMethod "http://127.0.0.1:3000/api/v1/cases/$($case.id)" -Headers $headers
 ```
 
-The investigator can create and read assigned cases. The second demo identity
-cannot create cases or read unassigned cases. This build is for synthetic data
-only; its local bearer credentials are a development stand-in for user accounts.
+The investigator can create, list, and read assigned cases. The second demo identity
+cannot create cases or read unassigned cases, and receives an empty assigned list.
+This build is for synthetic data only; its local bearer credentials are a development
+stand-in for user accounts.
+
+## Run the case workspace
+
+Start the Rust demo API as above. With Node.js 24 and npm, open another terminal
+in the repository and run:
+
+```powershell
+Set-Location apps/web
+npm ci
+npm run dev
+```
+
+Open the local URL printed by Vite. Vite proxies `/api` to `http://127.0.0.1:3000`.
+Paste `$env:FORENSICIQ_INVESTIGATOR_TOKEN` from the API terminal into the workspace;
+it stays in memory until disconnect or reload. Create fictional cases and select an
+assigned case to inspect its purpose, creation date, and ID. The reviewer token sees
+only cases assigned to that identity and cannot create cases.
+
+For local client checks, run `npm run typecheck` and `npm run build` from `apps/web`.
+The production build writes to `apps/web/dist`. Serve it from the same origin as
+the API and route `/api` to the Rust service.
 
 ## Contributing
 
@@ -62,4 +85,6 @@ excluding large artifacts is what keeps the repository small.
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo test --workspace --locked
+npm --prefix apps/web run typecheck
+npm --prefix apps/web run build
 ```

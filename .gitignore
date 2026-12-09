@@ -3,6 +3,7 @@ node_modules/
 dist/
 .env
 .env.*
+.playwright-mcp/
 !.env.example
 .kaggle/
 kaggle.json
