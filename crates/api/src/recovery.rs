@@ -212,7 +212,7 @@ pub(crate) async fn create_event(
         ));
     }
 
-    let event = sqlx::query_as(
+    let event = sqlx::query_as::<_, RecoveryEvent>(
         "INSERT INTO recovery_events (
              organization_id, case_id, id, transaction_id, kind, amount_minor, currency,
              reference_note, reverses_event_id, created_by
@@ -233,6 +233,20 @@ pub(crate) async fn create_event(
     .fetch_one(&mut *db)
     .await
     .map_err(db_error)?;
+    crate::audit::record(
+        &mut db,
+        &case_id,
+        actor.id(),
+        "recovery.event_recorded",
+        "recovery_event",
+        &event.id,
+        &format!(
+            "kind={} amount_minor={} currency={}",
+            event.kind, event.amount_minor, event.currency
+        ),
+    )
+    .await
+    .map_err(IntoResponse::into_response)?;
     db.commit().await.map_err(db_error)?;
     Ok((StatusCode::CREATED, Json(event)))
 }

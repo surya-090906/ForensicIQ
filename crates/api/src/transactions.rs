@@ -175,6 +175,17 @@ pub(crate) async fn create_transaction(
             .execute(&mut *db)
             .await
             .map_err(db_error)?;
+            crate::audit::record(
+                &mut db,
+                &case_id,
+                actor.id(),
+                "reconciliation.exception_opened",
+                "reconciliation_exception",
+                &exception_id,
+                &differences.join(", "),
+            )
+            .await
+            .map_err(IntoResponse::into_response)?;
             db.commit().await.map_err(db_error)?;
             return Err((
                 StatusCode::CONFLICT,
@@ -208,7 +219,7 @@ pub(crate) async fn create_transaction(
         (StatusCode::CREATED, transaction)
     };
 
-    sqlx::query(
+    let source = sqlx::query(
         "INSERT INTO transaction_sources (organization_id, case_id, transaction_id, observation_id)
          VALUES (?, ?, ?, ?)
          ON CONFLICT (organization_id, case_id, transaction_id, observation_id) DO NOTHING",
@@ -220,6 +231,23 @@ pub(crate) async fn create_transaction(
     .execute(&mut *db)
     .await
     .map_err(db_error)?;
+    if source.rows_affected() > 0 {
+        crate::audit::record(
+            &mut db,
+            &case_id,
+            actor.id(),
+            if status == StatusCode::CREATED {
+                "transaction.recorded"
+            } else {
+                "transaction.duplicate_source_added"
+            },
+            "transaction",
+            &transaction.id,
+            &format!("observation_id={observation_id}"),
+        )
+        .await
+        .map_err(IntoResponse::into_response)?;
+    }
     let sources = load_sources(&mut db, &case_id, Some(&transaction.id))
         .await
         .map_err(db_error)?;

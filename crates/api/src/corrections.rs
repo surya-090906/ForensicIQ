@@ -87,6 +87,17 @@ pub(crate) async fn correct_observation(
     .await
     .map_err(db_error)?;
     stale_claim_ids.sort_unstable();
+    crate::audit::record(
+        &mut transaction,
+        &case_id,
+        actor.id(),
+        "observation.corrected",
+        "observation",
+        &observation_id,
+        &format!("stale_claim_count={}", stale_claim_ids.len()),
+    )
+    .await
+    .map_err(IntoResponse::into_response)?;
     transaction.commit().await.map_err(db_error)?;
     Ok((
         StatusCode::CREATED,
