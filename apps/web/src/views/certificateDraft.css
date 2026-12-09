@@ -1,0 +1,28 @@
+.certificate-draft { margin-block-start: 0.75rem; overflow-wrap: anywhere; }
+.assistant-notice.draft-notices { padding-inline-start: 2rem; }
+.certificate-print { display: none; }
+
+@page certificate-draft {
+  margin: 22mm 15mm 15mm;
+
+  @top-center {
+    content: "DRAFT";
+    color: black;
+    font-size: 16pt;
+    font-weight: bold;
+  }
+}
+
+@media print {
+  body:has(> .certificate-print) { background: white; color: black; color-scheme: light; }
+  body:has(> .certificate-print) > :not(.certificate-print) { display: none; }
+  .certificate-print {
+    display: block;
+    page: certificate-draft;
+    overflow-wrap: anywhere;
+    --border: #bbb;
+  }
+  .certificate-print .assistant-notice { color: black; background: white; border-color: #bbb; }
+  .certificate-print :is(h2, h3, h4) { break-after: avoid; }
+  .certificate-print li { break-inside: avoid; }
+}
