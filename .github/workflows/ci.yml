@@ -57,3 +57,45 @@ jobs:
           grep -q '"utc": null' demo.out
       - if: failure()
         run: cat api.log
+
+  e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: rustup show
+      - run: cargo build --locked -p forensiciq-api
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - run: npm ci
+        working-directory: apps/web
+      - run: npx playwright install --with-deps chromium
+        working-directory: apps/web
+      - name: Configure demo tokens
+        run: |
+          for role in INVESTIGATOR REVIEWER VICTIM; do
+            token=$(openssl rand -hex 32)
+            echo "::add-mask::$token"
+            echo "FORENSICIQ_${role}_TOKEN=$token" >> "$GITHUB_ENV"
+            echo "E2E_${role}_TOKEN=$token" >> "$GITHUB_ENV"
+          done
+      - name: Run browser tests against the API
+        env:
+          FORENSICIQ_MODEL_PROVIDER: none
+        run: |
+          ./target/debug/forensiciq-api > api.log 2>&1 &
+          trap 'kill "$!"' EXIT
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:3000/health/live && break; sleep 1; done
+          curl -sf http://127.0.0.1:3000/health/live
+          cd apps/web
+          npx playwright test
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: apps/web/playwright-report
+          retention-days: 3
+      - if: failure()
+        run: cat api.log
