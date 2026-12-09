@@ -1,4 +1,4 @@
-export const casePages = ['evidence', 'search', 'lookup', 'graph', 'timeline', 'findings', 'claims', 'gaps', 'ledger', 'recovery', 'audit', 'manifest', 'tasks', 'requests', 'handover'] as const;
+export const casePages = ['evidence', 'search', 'lookup', 'graph', 'timeline', 'findings', 'claims', 'gaps', 'what-if', 'ledger', 'recovery', 'audit', 'manifest', 'tasks', 'requests', 'handover'] as const;
 export type CasePage = typeof casePages[number];
 export type Page = CasePage | 'home' | 'cases' | 'assistant' | 'playbooks' | 'settings' | 'complaints'
   | 'victimNew' | 'victimList' | 'victimDetail';
@@ -23,6 +23,11 @@ export function parseHash(hash: string): Route {
         const query = params.get('q');
         if (page === 'search' && query !== null) return { page, caseId, query };
         const observationId = params.get('observation') ?? undefined;
+        if (page === 'what-if') {
+          const excludedEvidenceId = params.get('evidence');
+          if (observationId) return { page, caseId, observationId };
+          if (excludedEvidenceId) return { page, caseId, evidenceId: excludedEvidenceId };
+        }
         const subjectId = params.get('subject');
         if (subjectId && (page === 'claims' || page === 'ledger')) return { page, caseId, subjectId };
         return evidenceId ? { page, caseId, evidenceId, observationId } : { page, caseId };
@@ -55,6 +60,10 @@ export function complaintHref(id: string): string {
 export function sourceHref(caseId: string, evidenceId: string, observationId?: string): string {
   return `${href('evidence', caseId)}/${encodeURIComponent(evidenceId)}${observationId
     ? `?${new URLSearchParams({ observation: observationId })}` : ''}`;
+}
+
+export function whatIfHref(caseId: string, kind: 'evidence' | 'observation', id: string): string {
+  return `${href('what-if', caseId)}?${new URLSearchParams({ [kind]: id })}`;
 }
 
 export function subjectHref(page: 'claims' | 'ledger', caseId: string, subjectId: string): string {

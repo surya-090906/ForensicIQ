@@ -71,6 +71,16 @@ button.mobile-menu:not(.case-row), .mobile-brand { display: none; }
 .playbook summary { cursor: pointer; }
 .playbook-list li + li { margin-top: 0.45rem; }
 .audit-table { overflow-x: auto; }
+.what-if-picker { border: 0; padding: 0; margin: 1rem 0; min-inline-size: 0; }
+.what-if-picker legend, .what-if-results caption { font-weight: 600; }
+.what-if-picker label { display: flex; align-items: baseline; gap: .5rem; overflow-wrap: anywhere; }
+.what-if-picker input[type='checkbox'] { width: auto; min-height: 0; flex: none; }
+.what-if-picker details { margin-top: .5rem; }
+.what-if-picker summary { cursor: pointer; }
+.what-if-observations { padding-inline-start: 1rem; }
+.what-if-results { margin-top: 1.5rem; }
+.what-if-results .audit-table { margin-block: 1rem; }
+.what-if-results caption { text-align: start; }
 .audit-table table { width: 100%; border-collapse: collapse; }
 .audit-table th, .audit-table td {
   padding: 0.55rem;

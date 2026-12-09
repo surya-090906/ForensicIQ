@@ -3,7 +3,7 @@ import type { FormEvent } from 'react';
 import { ApiError, getClaims, getClaimSource, revalidateClaim, reviewClaim } from '../api';
 import type { Claim, ClaimSource } from '../api';
 import { useLocale } from '../i18n/context';
-import { href } from '../shell/routes';
+import { href, whatIfHref } from '../shell/routes';
 import { EmptyState, Feedback, ForbiddenState, LoadGate, useLoad } from '../ui';
 import type { DemoRole } from './Investigation';
 
@@ -83,6 +83,7 @@ export function ClaimsView({ token, caseId, subjectId, role, setRole }: CaseProp
 }
 
 function SourceLink({ source, token, caseId }: CaseProps & { source: ClaimSource }) {
+  const { t } = useLocale();
   const [open, setOpen] = useState(false);
   return (
     <li>
@@ -92,6 +93,8 @@ function SourceLink({ source, token, caseId }: CaseProps & { source: ClaimSource
         </summary>
         {open && <SourceObservation token={token} caseId={caseId} observationId={source.observation_id} />}
       </details>
+      <div className="actions"><a className="secondary action-link"
+        href={whatIfHref(caseId, 'observation', source.observation_id)}>{t('whatIfExclude')}</a></div>
     </li>
   );
 }

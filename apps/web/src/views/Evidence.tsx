@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { getEvidence, listEvidence } from '../api';
 import { useLocale } from '../i18n/context';
-import { href, sourceHref } from '../shell/routes';
+import { href, sourceHref, whatIfHref } from '../shell/routes';
 import { CaseDate, isForbidden, useLoad } from '../ui';
 import type { Load } from '../ui';
 import { CertificateDraftPanel } from './CertificateDraft';
@@ -46,6 +46,8 @@ export function EvidenceView({ token, caseId, role, setRole }: Scope & {
           {items.map((item) => <li className="result-card" key={item.id}>
             <a href={sourceHref(caseId, item.id)}>{item.filename}</a>
             <p className="result-meta"><CaseDate value={item.created_at} /> · {number(item.observation_count)}</p>
+            <div className="actions"><a className="secondary action-link"
+              href={whatIfHref(caseId, 'evidence', item.id)}>{t('whatIfExclude')}</a></div>
             {role === 'investigator' && <CertificateDraftPanel token={token} caseId={caseId} evidenceId={item.id} />}
           </li>)}
         </ul>
