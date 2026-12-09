@@ -8,6 +8,76 @@ export interface CaseRecord extends CaseInput {
   created_at: string;
 }
 
+export const identifierKinds = ['email', 'phone', 'ipv4', 'url', 'timestamp'] as const;
+export type IdentifierKind = (typeof identifierKinds)[number];
+
+export interface Identifier {
+  id: string;
+  kind: IdentifierKind;
+  raw: string;
+  normalized: string;
+  evidence_id: string;
+  observation_id: string;
+  locator: string;
+}
+
+export interface IdentifierQuery {
+  kind?: IdentifierKind;
+  value?: string;
+}
+
+export interface IdentifierList {
+  items: Identifier[];
+}
+
+export interface GraphNode {
+  id: string;
+  kind: 'evidence' | 'identifier';
+  label: string;
+  shared?: boolean;
+}
+
+export interface GraphEdge {
+  source: string;
+  target: string;
+  observation_id: string;
+  locator: string;
+}
+
+export interface CaseGraph {
+  nodes: GraphNode[];
+  edges: GraphEdge[];
+}
+
+export type TimelinePrecision = 'second' | 'minute' | 'day';
+
+export interface TimelineEvent {
+  observation_id: string;
+  evidence_id: string;
+  locator: string;
+  raw: string;
+  utc: string | null;
+  offset: string;
+  precision: TimelinePrecision;
+}
+
+export interface CaseTimeline {
+  events: TimelineEvent[];
+}
+
+export interface Finding {
+  rule_id: string;
+  summary: string;
+  observed: string[];
+  evidence_ids: string[];
+  limitations: string;
+  review_status: string;
+}
+
+export interface CaseFindings {
+  findings: Finding[];
+}
+
 export class ApiError extends Error {
   readonly status?: number;
 
@@ -92,4 +162,37 @@ export function getCase(token: string, id: string, signal: AbortSignal) {
 
 export function createCase(token: string, input: CaseInput, signal: AbortSignal) {
   return request<CaseRecord>(casesPath, token, signal, input);
+}
+
+function investigationPath(caseId: string, view: string, search = '') {
+  const path = `${casesPath}/${encodeURIComponent(caseId)}/${view}`;
+  return search ? `${path}?${search}` : path;
+}
+
+export function getIdentifiers(
+  token: string,
+  caseId: string,
+  query: IdentifierQuery,
+  signal: AbortSignal,
+) {
+  const params = new URLSearchParams();
+  if (query.kind) params.set('kind', query.kind);
+  if (query.value) params.set('value', query.value);
+  return request<IdentifierList>(
+    investigationPath(caseId, 'identifiers', params.toString()),
+    token,
+    signal,
+  );
+}
+
+export function getGraph(token: string, caseId: string, signal: AbortSignal) {
+  return request<CaseGraph>(investigationPath(caseId, 'graph'), token, signal);
+}
+
+export function getTimeline(token: string, caseId: string, signal: AbortSignal) {
+  return request<CaseTimeline>(investigationPath(caseId, 'timeline'), token, signal);
+}
+
+export function getFindings(token: string, caseId: string, signal: AbortSignal) {
+  return request<CaseFindings>(investigationPath(caseId, 'findings'), token, signal);
 }
