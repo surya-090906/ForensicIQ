@@ -8,6 +8,7 @@ dist/
 .kaggle/
 kaggle.json
 /data/
+/training/data/
 /evidence/
 /models/
 *.sqlite*

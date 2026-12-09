@@ -7,10 +7,16 @@ use std::{
 
 use serde_json::json;
 
+mod generate;
+mod sha256;
+
 fn main() -> Result<(), Box<dyn Error>> {
     let mut arguments = env::args_os().skip(1);
-    let output = arguments
-        .next()
+    let first = arguments.next();
+    if first.as_deref() == Some(std::ffi::OsStr::new("generate")) {
+        return generate::run(arguments);
+    }
+    let output = first
         .filter(|_| arguments.next().is_none())
         .ok_or("usage: forensiciq-training-data <output.jsonl>")?;
     let mut writer = BufWriter::new(File::create_new(output)?);
