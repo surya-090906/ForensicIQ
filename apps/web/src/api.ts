@@ -313,6 +313,33 @@ export function getFindings(token: string, caseId: string, signal: AbortSignal) 
   return request<CaseFindings>(investigationPath(caseId, 'findings'), token, signal);
 }
 
+export type AuditEvent = {
+  id: string;
+  sequence: number;
+  actor_id: string;
+  action: string;
+  target_kind: string;
+  target_id: string;
+  detail: string;
+  request_id: string | null;
+  previous_hash: string;
+  event_hash: string;
+  created_at: string;
+};
+
+export type AuditPage = { events: AuditEvent[]; next_after: number | null };
+export type AuditVerification = { valid: true; events: number }
+  | { valid: false; first_invalid_sequence: number; reason: string };
+
+export function getAudit(token: string, caseId: string, signal: AbortSignal, after = 0) {
+  const search = new URLSearchParams({ after: String(after), limit: '50' });
+  return request<AuditPage>(investigationPath(caseId, 'audit', search.toString()), token, signal);
+}
+
+export function verifyAudit(token: string, caseId: string, signal: AbortSignal) {
+  return request<AuditVerification>(investigationPath(caseId, 'audit/verify'), token, signal);
+}
+
 export function getClaims(token: string, caseId: string, signal: AbortSignal) {
   return request<Claim[]>(investigationPath(caseId, 'claims'), token, signal);
 }

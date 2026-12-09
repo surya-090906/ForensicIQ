@@ -11,6 +11,7 @@ const paths: Record<Page | 'menu' | 'collapse' | 'voice' | 'search' | 'close', s
   claims: 'M4 4h16v12H9l-5 4z M8 8h8 M8 12h5',
   ledger: 'M4 4h16v16H4z M4 9h16 M9 9v11 M4 14h16',
   recovery: 'M4 16l6-6 4 4 6-8 M14 6h6v6',
+  audit: 'M5 3h14v18H5z M8 8h1 M11 8h5 M8 12h1 M11 12h5 M8 16h1 M11 16h5',
   assistant: 'M4 4h16v12h-8l-5 4v-4H4z M8 10h2m1 0h2m1 0h2',
   playbooks: 'M3 5h5l4 2 4-2h5v14h-5l-4 2-4-2H3z M12 7v14',
   settings: 'M4 6h16 M4 12h16 M4 18h16 M8 3v6 M16 9v6 M10 15v6',

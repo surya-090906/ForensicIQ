@@ -4,16 +4,19 @@ import { createRoot } from 'react-dom/client';
 import { listCases, normalizeToken } from './api';
 import { Locale, localeTools, useLocale } from './i18n/context';
 import { isLanguage, languages, translator } from './i18n/messages';
-import type { Language } from './i18n/messages';
 import { Dialog } from './shell/Dialog';
 import { Icon } from './shell/Icon';
 import { Navigation, pages } from './shell/Navigation';
 import { Palette } from './shell/Palette';
-import { readPreference, readSidebar, saveSidebar, writePreference } from './shell/preferences';
+import { clearPreferences, preferenceKeys, readPreference, readSidebar, saveSidebar, writePreference } from './shell/preferences';
 import { casePages, href, parseHash } from './shell/routes';
 import type { Page } from './shell/routes';
 import { useLoad } from './ui';
 import { Assistant } from './views/Assistant';
+import { AuditView } from './views/Audit';
+import { PlaybooksView } from './views/Playbooks';
+import { SettingsView, themes } from './views/Settings';
+import type { Preferences } from './views/Settings';
 import { Cases } from './views/Cases';
 import { Dashboard } from './views/Dashboard';
 import { EvidenceSource, EvidenceView } from './views/Evidence';
@@ -22,37 +25,46 @@ import type { DemoRole } from './views/Investigation';
 import './styles.css';
 import './shell/shell.css';
 
-const themes = ['system', 'light', 'dark'] as const;
-type Theme = typeof themes[number];
 const english = translator('en');
+const defaults: Preferences = { language: 'en', theme: 'system', voice: true, speech: '' };
 
 function App() {
-  const [language, setLanguage] = useState<Language>(() => {
-    const value = readPreference('forensiciq.language');
-    return isLanguage(value) ? value : 'en';
+  const [preferences, setPreferences] = useState<Preferences>(() => {
+    const language = readPreference(preferenceKeys.language);
+    const theme = readPreference(preferenceKeys.theme);
+    const speech = readPreference(preferenceKeys.speech);
+    return {
+      language: isLanguage(language) ? language : defaults.language,
+      theme: theme === 'light' || theme === 'dark' ? theme : defaults.theme,
+      voice: readPreference(preferenceKeys.voice) !== 'false',
+      speech: isLanguage(speech) ? speech : defaults.speech,
+    };
   });
-  const [theme, setTheme] = useState<Theme>(() => {
-    const value = readPreference('forensiciq.theme');
-    return value === 'light' || value === 'dark' ? value : 'system';
-  });
+  const { language, theme } = preferences;
   const locale = useMemo(() => localeTools(language), [language]);
   useEffect(() => {
     document.documentElement.lang = languages[language].locale;
-    writePreference('forensiciq.language', language);
   }, [language]);
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
-    writePreference('forensiciq.theme', theme);
   }, [theme]);
 
+  function changePreference<K extends keyof Preferences>(key: K, value: Preferences[K]) {
+    setPreferences((current) => ({ ...current, [key]: value }));
+    writePreference(preferenceKeys[key], String(value));
+  }
+
   return <Locale.Provider value={locale}>
-    <Shell language={language} setLanguage={setLanguage} theme={theme} setTheme={setTheme} />
+    <Shell preferences={preferences} changePreference={changePreference} resetPreferences={() => setPreferences(defaults)} />
   </Locale.Provider>;
 }
 
-function Shell({ language, setLanguage, theme, setTheme }: {
-  language: Language; setLanguage: (language: Language) => void; theme: Theme; setTheme: (theme: Theme) => void;
+function Shell({ preferences, changePreference, resetPreferences }: {
+  preferences: Preferences;
+  changePreference: <K extends keyof Preferences>(key: K, value: Preferences[K]) => void;
+  resetPreferences: () => void;
 }) {
+  const { language, theme, voice, speech } = preferences;
   const { t } = useLocale();
   const [token, setToken] = useState('');
   const [role, setRole] = useState<DemoRole>('');
@@ -127,18 +139,18 @@ function Shell({ language, setLanguage, theme, setTheme }: {
   }
 
   function cycleTheme() {
-    setTheme(themes[(themes.indexOf(theme) + 1) % themes.length]);
+    changePreference('theme', themes[(themes.indexOf(theme) + 1) % themes.length]);
   }
 
   function openAssistant(dictate = false) {
     if (!assistantRoute) setAssistant(true);
-    if (dictate) setVoiceRequest((request) => request + 1);
+    if (dictate && voice) setVoiceRequest((request) => request + 1);
   }
 
   const commands = [
     ...pages.map((page) => ({ label: t(page), keywords: `${english(page)} ${page}`, run: () => go(page) })),
     { label: t(theme), keywords: english('theme'), run: cycleTheme },
-    { label: t('voice'), keywords: english('voice'), run: () => openAssistant(true) },
+    ...(voice ? [{ label: t('voice'), keywords: english('voice'), run: () => openAssistant(true) }] : []),
     ...(token ? [{ label: t('disconnect'), keywords: english('disconnect'), run: disconnect }] : []),
   ];
   const pickCase = <p><a href={href('cases')}>{t('pickCase')}</a></p>;
@@ -169,15 +181,15 @@ function Shell({ language, setLanguage, theme, setTheme }: {
             : cases.status === 'loading' ? t('connecting') : cases.status === 'ready'
               ? `${t('connected')} · ${t(role || 'roleUnknown')}` : t('disconnected')}</span>
           <select aria-label={t('language')} title={t('language')} value={language} onChange={(event) => {
-            if (isLanguage(event.target.value)) setLanguage(event.target.value);
+            if (isLanguage(event.target.value)) changePreference('language', event.target.value);
           }}>
             {Object.entries(languages).map(([value, entry]) =>
               <option key={value} value={value} lang={value}>{entry.name}</option>)}
           </select>
           <button className="secondary theme-control" aria-label={`${t('theme')} · ${t(theme)}`}
             onClick={cycleTheme}>{t(theme)}</button>
-          <button className="secondary icon-control" title={t('voice')} aria-label={t('voice')}
-            onClick={() => openAssistant(true)}><Icon name="voice" /></button>
+          {voice && <button className="secondary icon-control" title={t('voice')} aria-label={t('voice')}
+            onClick={() => openAssistant(true)}><Icon name="voice" /></button>}
           <button className="secondary icon-control" title={t('commands')} aria-label={t('commands')}
             aria-keyshortcuts="Control+k Meta+k" onClick={() => setPalette(true)}><Icon name="search" /></button>
           {token && <button className="secondary" onClick={disconnect}>{t('disconnect')}</button>}
@@ -193,20 +205,14 @@ function Shell({ language, setLanguage, theme, setTheme }: {
           refresh={() => setReload((version) => version + 1)} onDisconnect={disconnect}
           onSelect={(id) => { setLastCase(id); window.location.hash = href('cases', id); }} />}
         {route.page === 'home' && token && (caseId ? <Dashboard key={caseId} token={token} caseId={caseId} /> : pickCase)}
-        {route.page === 'settings' && <section className="panel settings-panel">
-          <div className="field"><label htmlFor="settings-theme">{t('theme')}</label>
-            <select id="settings-theme" value={theme} onChange={(event) => {
-              const selected = themes.find((item) => item === event.target.value);
-              if (selected) setTheme(selected);
-            }}>{themes.map((item) => <option key={item} value={item}>{t(item)}</option>)}</select>
-          </div>
-        </section>}
-        {route.page === 'playbooks' && <section className="panel">
-          <ol className="playbook-list">
-            <li><a href={href('evidence', caseId)}>{t('playbookIntake')}</a></li>
-            <li><a href={href('claims', caseId)}>{t('playbookReview')}</a></li>
-          </ol>
-        </section>}
+        {route.page === 'settings' && <SettingsView preferences={preferences} onChange={changePreference} onClear={() => {
+          if (!clearPreferences()) return false;
+          resetPreferences();
+          setCollapsed(false);
+          return true;
+        }} />}
+        {route.page === 'playbooks' && <PlaybooksView />}
+        {casePage === 'audit' && token && caseId && <AuditView key={caseId} token={token} caseId={caseId} />}
         {casePage === 'evidence' && token && caseId && (route.evidenceId
           ? <EvidenceSource key={`${caseId}/${route.evidenceId}`} token={token} caseId={caseId}
             evidenceId={route.evidenceId} observationId={route.observationId} />
@@ -217,6 +223,7 @@ function Shell({ language, setLanguage, theme, setTheme }: {
           className={assistantRoute ? 'assistant-page' : 'assistant-drawer'} onClose={() => setAssistant(false)}>
           <Assistant key={`${Boolean(token)}:${caseId ?? ''}`} token={token} caseId={caseId}
             visible={assistantRoute || assistant} docked={!assistantRoute} voiceRequest={voiceRequest}
+            voiceEnabled={voice} speechLocale={languages[speech || language].locale}
             onClose={() => setAssistant(false)} onNavigate={go} />
         </Dialog>
       </main>
