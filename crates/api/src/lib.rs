@@ -217,6 +217,7 @@ pub fn app(state: AppState) -> Router {
             "/api/v1/cases/{id}/identifiers",
             get(evidence::identifiers::list_identifiers),
         )
+        .route("/api/v1/cases/{id}/search", get(evidence::search::search))
         .route("/api/v1/cases/{id}/graph", get(graph::get_graph))
         .route(
             "/api/v1/cases/{id}/timeline",
