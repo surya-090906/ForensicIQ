@@ -51,6 +51,16 @@ impl Demo {
         get(&self.app, &self.case, route).await
     }
 
+    // There is no single-claim route, so read the claim from the list.
+    async fn claim_status(&self, claim_id: &str) -> Value {
+        let claims = self.get("claims").await;
+        items(&claims)
+            .iter()
+            .find(|claim| id(claim) == claim_id)
+            .unwrap()["status"]
+            .clone()
+    }
+
     async fn post(&self, route: &str, actor: &str, body: Value, status: StatusCode) -> Value {
         let response = request(
             &self.app,
@@ -329,7 +339,7 @@ async fn synthetic_demo_runs_offline_through_handover() {
     let approval = json!({"decision": "approve", "reason": "Checked the cited payment records."});
     demo.post(&review, REVIEWER, approval.clone(), StatusCode::NO_CONTENT)
         .await;
-    assert_eq!(demo.get(&claim_route).await["status"], "approved");
+    assert_eq!(demo.claim_status(claim_id).await, "approved");
     let correction = demo
         .post(
             &format!("observations/{}/corrections", id(receipt_row)),
@@ -340,7 +350,7 @@ async fn synthetic_demo_runs_offline_through_handover() {
         )
         .await;
     assert_eq!(correction["stale_claim_ids"], json!([claim_id]));
-    assert_eq!(demo.get(&claim_route).await["status"], "stale");
+    assert_eq!(demo.claim_status(claim_id).await, "stale");
     let blocked = demo
         .post(&review, REVIEWER, approval.clone(), StatusCode::CONFLICT)
         .await;
@@ -355,10 +365,10 @@ async fn synthetic_demo_runs_offline_through_handover() {
         StatusCode::NO_CONTENT,
     )
     .await;
-    assert_eq!(demo.get(&claim_route).await["status"], "draft");
+    assert_eq!(demo.claim_status(claim_id).await, "draft");
     demo.post(&review, REVIEWER, approval, StatusCode::NO_CONTENT)
         .await;
-    assert_eq!(demo.get(&claim_route).await["status"], "approved");
+    assert_eq!(demo.claim_status(claim_id).await, "approved");
 
     let manifest = demo.get("manifest").await;
     assert_eq!(manifest["all_verified"], true);
