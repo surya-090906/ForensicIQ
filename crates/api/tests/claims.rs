@@ -63,10 +63,11 @@ async fn creates_and_lists_draft_claims_in_case_order() {
             "proposition": "A note was supplied.",
             "kind": "observation",
             "status": "draft",
+            "stale_reason": null,
             "version": 1,
             "created_by": "demo-investigator",
             "created_at": claim["created_at"].as_str().unwrap(),
-            "sources": [source],
+            "sources": [{"observation_id": source["observation_id"], "role": "supports", "revision": 0}],
         })
     );
     uuid::Uuid::parse_str(claim["id"].as_str().unwrap()).unwrap();
