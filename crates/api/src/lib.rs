@@ -14,6 +14,7 @@ use subtle::ConstantTimeEq;
 use uuid::Uuid;
 
 mod evidence;
+pub mod timeline;
 
 pub use evidence::{EvidenceStore, FsEvidenceStore, StoreFuture};
 
