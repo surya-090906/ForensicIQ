@@ -32,6 +32,7 @@ impl Format {
     }
 }
 
+#[derive(Debug)]
 pub(crate) struct Draft {
     pub(crate) locator: String,
     pub(crate) content: String,
