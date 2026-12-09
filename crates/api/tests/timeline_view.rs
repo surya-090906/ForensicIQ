@@ -63,9 +63,7 @@ async fn timeline_sorts_utc_first_and_preserves_unknown_source_order() {
             "second",
         ),
     ];
-    assert_eq!(
-        timeline,
-        json!({"events": [expected.as_slice(), &unknown].concat()})
-    );
+    let events = [expected.as_slice(), &unknown].concat();
+    assert_eq!(timeline, json!({ "events": events }));
     check_reviewer(&app, &pool, &case, "timeline", &timeline).await;
 }
