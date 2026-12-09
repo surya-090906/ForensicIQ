@@ -19,8 +19,10 @@ mod claims;
 mod corrections;
 mod evidence;
 mod findings;
+mod gaps;
 mod graph;
 mod handover;
+mod independence;
 mod manifest;
 pub mod model;
 mod recovery;
@@ -209,6 +211,11 @@ pub fn app(state: AppState) -> Router {
             get(timeline_view::get_timeline),
         )
         .route("/api/v1/cases/{id}/findings", get(findings::get_findings))
+        .route("/api/v1/cases/{id}/gaps", get(gaps::get_gaps))
+        .route(
+            "/api/v1/cases/{id}/independence",
+            get(independence::get_independence),
+        )
         .route(
             "/api/v1/cases/{id}/ask",
             post(ask::ask).layer(DefaultBodyLimit::max(8 * 1024)),
