@@ -4,7 +4,7 @@ use axum::{
     http::StatusCode,
 };
 use serde::Serialize;
-use sqlx::SqlitePool;
+use sqlx::SqliteExecutor;
 use uuid::Uuid;
 
 use crate::{
@@ -53,8 +53,8 @@ pub(crate) async fn get_timeline(
     Ok(Json(Timeline { events }))
 }
 
-pub(crate) async fn load_events(
-    pool: &SqlitePool,
+pub(crate) async fn load_events<'e>(
+    executor: impl SqliteExecutor<'e>,
     case_id: &str,
 ) -> Result<Vec<Event>, StatusCode> {
     let observations = sqlx::query_as::<_, Observation>(
@@ -64,7 +64,7 @@ pub(crate) async fn load_events(
     )
     .bind(DEMO_ORGANIZATION)
     .bind(case_id)
-    .fetch_all(pool)
+    .fetch_all(executor)
     .await
     .map_err(database_error)?;
 
