@@ -14,8 +14,8 @@ type ViewPage = keyof typeof views | 'claims';
 
 export type DemoRole = '' | 'investigator' | 'reviewer';
 
-export function CaseInvestigation({ token, caseId, page, role, setRole }: {
-  token: string; caseId: string; page?: CasePage; role: DemoRole; setRole: (role: DemoRole) => void;
+export function CaseInvestigation({ token, caseId, page, subjectId, role, setRole }: {
+  token: string; caseId: string; page?: CasePage; subjectId?: string; role: DemoRole; setRole: (role: DemoRole) => void;
 }) {
   const active = page === 'claims' || (page && page in views) ? page as ViewPage : undefined;
   const [visited, setVisited] = useState<ReadonlySet<ViewPage>>(() => new Set());
@@ -24,8 +24,9 @@ export function CaseInvestigation({ token, caseId, page, role, setRole }: {
   return [...visited].map((item) => {
     const View = item === 'claims' ? null : views[item];
     return <section key={item} className="panel" hidden={item !== active}>
-      {View ? <View token={token} caseId={caseId} />
-        : <ClaimsView token={token} caseId={caseId} role={role} setRole={setRole} />}
+      {View ? <View token={token} caseId={caseId} subjectId={item === active ? subjectId : undefined} />
+        : <ClaimsView token={token} caseId={caseId} subjectId={item === active ? subjectId : undefined}
+          role={role} setRole={setRole} />}
     </section>;
   });
 }

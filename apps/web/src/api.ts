@@ -411,6 +411,34 @@ export function getFindings(token: string, caseId: string, signal: AbortSignal) 
   return request<CaseFindings>(investigationPath(caseId, 'findings'), token, signal);
 }
 
+export interface Gap {
+  rule_id: string;
+  subject_kind: 'claim' | 'evidence' | 'transaction';
+  subject_id: string;
+  summary: string;
+  suggested_next_step: string;
+  limitations: string;
+  review_status: 'unreviewed';
+}
+
+export interface IndependenceGroup {
+  sha256: string;
+  evidence_ids: string[];
+  filenames: string[];
+  copies: number;
+  independent_origin: 'unverified';
+}
+
+export function getGaps(token: string, caseId: string, signal: AbortSignal) {
+  return request<{ gaps: Gap[] }>(investigationPath(caseId, 'gaps'), token, signal);
+}
+
+export function getIndependence(token: string, caseId: string, signal: AbortSignal) {
+  return request<{ groups: IndependenceGroup[]; independent_group_count: number; limitations: string }>(
+    investigationPath(caseId, 'independence'), token, signal,
+  );
+}
+
 export type AuditEvent = {
   id: string;
   sequence: number;

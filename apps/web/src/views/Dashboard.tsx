@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { ReactNode } from 'react';
-import { getClaims, getFindings, getHandover, getIdentifiers, getRecovery, getTransactions, listEvidence } from '../api';
+import { getClaims, getFindings, getGaps, getHandover, getIdentifiers, getRecovery, getTransactions, listEvidence } from '../api';
 import { useLocale } from '../i18n/context';
 import type { Message } from '../i18n/messages';
 import { href } from '../shell/routes';
@@ -61,6 +61,9 @@ export function Dashboard(scope: Scope) {
     </Tile>
     <Tile scope={scope} page="findings" title="findings" load={({ token, caseId }, signal) => getFindings(token, caseId, signal)}>
       {({ findings }) => count(findings.length)}
+    </Tile>
+    <Tile scope={scope} page="gaps" title="openGaps" load={({ token, caseId }, signal) => getGaps(token, caseId, signal)}>
+      {({ gaps }) => count(gaps.length)}
     </Tile>
     <Tile scope={scope} page="claims" title="claims" load={({ token, caseId }, signal) => getClaims(token, caseId, signal)}>
       {(claims) => <dl className="summary-breakdown">{(['draft', 'stale', 'approved'] as const).map((status) =>
