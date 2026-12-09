@@ -14,6 +14,7 @@ const paths: Record<Page | 'menu' | 'collapse' | 'voice' | 'search' | 'close', s
   findings: 'M9 3h6l1 3h4v15H4V6h4z M8 13l3 3 5-6',
   claims: 'M4 4h16v12H9l-5 4z M8 8h8 M8 12h5',
   gaps: 'M5 4h14v16H5z M8 8h8 M8 12h4 M8 16h2 M14 16h2',
+  authenticity: 'M4 3h10l4 4v4 M14 3v4h4 M10 21H4V3 M8 8h3 M8 12h2 M15 12a4 4 0 1 0 0 8 4 4 0 1 0 0-8 M18 19l3 3',
   'what-if': 'M5 19v-4a3 3 0 0 1 3-3h8 M12 16l4-4-4-4 M5 5v3',
   ledger: 'M4 4h16v16H4z M4 9h16 M9 9v11 M4 14h16',
   recovery: 'M4 16l6-6 4 4 6-8 M14 6h6v6',
