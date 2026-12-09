@@ -1,0 +1,284 @@
+use std::collections::HashSet;
+
+use serde_json::Value;
+
+/// Observations kept per evidence item; excess rows are not stored.
+pub(crate) const MAX_OBSERVATIONS: usize = 10_000;
+/// Longest detail we keep from a failed parse.
+const MAX_PARSE_DETAIL: usize = 300;
+
+#[derive(Clone, Copy)]
+pub(crate) enum Format {
+    Csv,
+    Json,
+    Text,
+}
+
+impl Format {
+    pub(crate) fn media_type(self) -> &'static str {
+        match self {
+            Self::Csv => "text/csv",
+            Self::Json => "application/json",
+            Self::Text => "text/plain",
+        }
+    }
+
+    pub(crate) fn parser_version(self) -> &'static str {
+        match self {
+            Self::Csv => "csv@1",
+            Self::Json => "json@1",
+            Self::Text => "text@1",
+        }
+    }
+}
+
+pub(crate) struct Draft {
+    pub(crate) locator: String,
+    pub(crate) content: String,
+}
+
+#[derive(Clone, Copy)]
+pub(crate) enum ParseStatus {
+    Parsed,
+    Truncated,
+    Failed,
+}
+
+impl ParseStatus {
+    pub(crate) fn as_str(self) -> &'static str {
+        match self {
+            Self::Parsed => "parsed",
+            Self::Truncated => "truncated",
+            Self::Failed => "failed",
+        }
+    }
+}
+
+pub(crate) fn parse(format: Format, text: &str) -> (ParseStatus, Option<String>, Vec<Draft>) {
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
+    let (mut status, mut detail, mut drafts) = match format {
+        Format::Csv => match parse_csv(text) {
+            Ok(drafts) => (ParseStatus::Parsed, None, drafts),
+            Err(message) => (ParseStatus::Failed, Some(message), Vec::new()),
+        },
+        Format::Json => match parse_json(text) {
+            Ok(drafts) => (ParseStatus::Parsed, None, drafts),
+            Err(message) => (ParseStatus::Failed, Some(message), Vec::new()),
+        },
+        Format::Text => (ParseStatus::Parsed, None, parse_text(text)),
+    };
+    if drafts.len() > MAX_OBSERVATIONS {
+        drafts.truncate(MAX_OBSERVATIONS);
+        status = ParseStatus::Truncated;
+        detail = Some(format!(
+            "observation limit of {MAX_OBSERVATIONS} reached; remaining rows were not stored"
+        ));
+    }
+    (status, detail.map(truncate_detail), drafts)
+}
+
+fn truncate_detail(mut message: String) -> String {
+    if message.chars().count() > MAX_PARSE_DETAIL {
+        message = message.chars().take(MAX_PARSE_DETAIL).collect();
+        message.push('…');
+    }
+    message
+}
+
+fn parse_text(text: &str) -> Vec<Draft> {
+    text.lines()
+        .enumerate()
+        .filter(|(_, line)| !line.trim().is_empty())
+        .map(|(index, line)| Draft {
+            locator: format!("line:{}", index + 1),
+            content: Value::String(line.to_owned()).to_string(),
+        })
+        .collect()
+}
+
+fn parse_json(text: &str) -> Result<Vec<Draft>, String> {
+    let value: Value = serde_json::from_str(text)
+        .map_err(|error| format!("invalid JSON at line {}: {error}", error.line()))?;
+    let drafts = match value {
+        Value::Array(items) => items
+            .into_iter()
+            .enumerate()
+            .map(|(index, item)| Draft {
+                locator: format!("$[{index}]"),
+                content: item.to_string(),
+            })
+            .collect(),
+        other => vec![Draft {
+            locator: "$".to_owned(),
+            content: other.to_string(),
+        }],
+    };
+    Ok(drafts)
+}
+
+fn parse_csv(text: &str) -> Result<Vec<Draft>, String> {
+    let records = parse_csv_records(text)?;
+    let Some((header, rows)) = records.split_first() else {
+        return Err("CSV is empty".to_owned());
+    };
+    let mut seen = HashSet::new();
+    for (index, column) in header.iter().enumerate() {
+        if column.trim().is_empty() {
+            return Err(format!("header column {} is empty", index + 1));
+        }
+        if !seen.insert(column.as_str()) {
+            return Err(format!("header column {column} is duplicated"));
+        }
+    }
+
+    let mut drafts = Vec::new();
+    for (offset, row) in rows.iter().enumerate() {
+        if row.iter().all(|field| field.trim().is_empty()) {
+            continue;
+        }
+        if row.len() != header.len() {
+            return Err(format!(
+                "row {} has {} fields but the header has {}",
+                offset + 2,
+                row.len(),
+                header.len()
+            ));
+        }
+        let object: serde_json::Map<String, Value> = header
+            .iter()
+            .cloned()
+            .zip(row.iter().cloned().map(Value::String))
+            .collect();
+        drafts.push(Draft {
+            locator: format!("row:{}", offset + 2),
+            content: Value::Object(object).to_string(),
+        });
+    }
+    Ok(drafts)
+}
+
+/// RFC 4180-style records: quoted fields may contain commas, quotes, and newlines.
+fn parse_csv_records(input: &str) -> Result<Vec<Vec<String>>, String> {
+    let mut records = Vec::new();
+    let mut record = Vec::new();
+    let mut field = String::new();
+    let mut in_quotes = false;
+    let mut quoted = false;
+    let mut ended_with_newline = false;
+    let mut characters = input.chars().peekable();
+
+    while let Some(character) = characters.next() {
+        if in_quotes {
+            if character == '"' {
+                if characters.peek() == Some(&'"') {
+                    characters.next();
+                    field.push('"');
+                } else {
+                    in_quotes = false;
+                }
+            } else {
+                field.push(character);
+            }
+            continue;
+        }
+        match character {
+            '"' if field.is_empty() && !quoted => {
+                in_quotes = true;
+                quoted = true;
+            }
+            ',' => {
+                record.push(std::mem::take(&mut field));
+                quoted = false;
+            }
+            '\r' | '\n' => {
+                if character == '\r' && characters.peek() == Some(&'\n') {
+                    characters.next();
+                }
+                record.push(std::mem::take(&mut field));
+                records.push(std::mem::take(&mut record));
+                quoted = false;
+                ended_with_newline = true;
+                continue;
+            }
+            _ => field.push(character),
+        }
+        ended_with_newline = false;
+    }
+
+    if in_quotes {
+        return Err("CSV has an unterminated quoted field".to_owned());
+    }
+    if !ended_with_newline || !field.is_empty() || !record.is_empty() {
+        record.push(field);
+        records.push(record);
+    }
+    Ok(records)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn csv_records_keep_quoted_commas_newlines_and_escaped_quotes() {
+        let records =
+            parse_csv_records("id,note\n1,\"refund, \"\"confirmed\"\"\"\n2,\"line\nbreak\"\n")
+                .unwrap();
+        assert_eq!(
+            records,
+            vec![
+                vec!["id".to_owned(), "note".to_owned()],
+                vec!["1".to_owned(), "refund, \"confirmed\"".to_owned()],
+                vec!["2".to_owned(), "line\nbreak".to_owned()],
+            ]
+        );
+    }
+
+    #[test]
+    fn csv_rejects_duplicate_and_empty_headers() {
+        assert_eq!(
+            parse_csv("id,id\n1,2\n").unwrap_err(),
+            "header column id is duplicated"
+        );
+        assert_eq!(
+            parse_csv("id, \n1,2\n").unwrap_err(),
+            "header column 2 is empty"
+        );
+    }
+
+    #[test]
+    fn text_skips_blank_lines_but_keeps_their_positions() {
+        let drafts = parse_text("alpha\n\nbeta\r\n");
+        assert_eq!(drafts.len(), 2);
+        assert_eq!(drafts[0].locator, "line:1");
+        assert_eq!(drafts[1].locator, "line:3");
+        assert_eq!(drafts[1].content, "\"beta\"");
+    }
+
+    #[test]
+    fn json_arrays_use_index_locators_and_objects_use_the_root() {
+        let array = parse_json("[{\"a\":1},2]").unwrap();
+        assert_eq!(array[0].locator, "$[0]");
+        assert_eq!(array[1].content, "2");
+        let object = parse_json("{\"a\":1}").unwrap();
+        assert_eq!(object.len(), 1);
+        assert_eq!(object[0].locator, "$");
+    }
+
+    #[test]
+    fn failed_json_parse_reports_the_line() {
+        let (status, detail, drafts) = parse(Format::Json, "{\"amount\": 500,");
+        assert!(matches!(status, ParseStatus::Failed));
+        assert!(detail.unwrap().contains("invalid JSON"));
+        assert!(drafts.is_empty());
+    }
+
+    #[test]
+    fn observation_limit_truncates_instead_of_dropping_the_ingest() {
+        let text = "x\n".repeat(MAX_OBSERVATIONS + 5);
+        let (status, detail, drafts) = parse(Format::Text, &text);
+        assert!(matches!(status, ParseStatus::Truncated));
+        assert_eq!(drafts.len(), MAX_OBSERVATIONS);
+        assert!(detail.unwrap().contains("observation limit"));
+    }
+}

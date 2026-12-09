@@ -18,6 +18,7 @@ mod evidence;
 pub use evidence::{EvidenceStore, FsEvidenceStore, StoreFuture};
 
 const DEMO_ORGANIZATION: &str = "forensiciq-demo";
+const MAX_EVIDENCE_BYTES: usize = 2 * 1024 * 1024;
 
 pub struct DemoCredentials {
     investigator: String,
@@ -145,6 +146,16 @@ pub fn app(state: AppState) -> Router {
                 .layer(DefaultBodyLimit::max(16 * 1024)),
         )
         .route("/api/v1/cases/{id}", get(get_case))
+        .route(
+            "/api/v1/cases/{id}/evidence",
+            get(evidence::list_evidence)
+                .post(evidence::ingest_evidence)
+                .layer(DefaultBodyLimit::max(MAX_EVIDENCE_BYTES)),
+        )
+        .route(
+            "/api/v1/cases/{id}/evidence/{evidence_id}",
+            get(evidence::get_evidence),
+        )
         .route_layer(middleware::from_fn(no_store))
         .route("/health/live", get(|| async { StatusCode::NO_CONTENT }))
         .with_state(state)
