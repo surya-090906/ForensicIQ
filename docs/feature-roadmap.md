@@ -16,38 +16,36 @@ validation** require interviews with real investigators before commitment.
 | Electronic evidence needs a hash and an expert-completed certificate in court | [Supreme Court on s.63(4) BSA](https://www.livelaw.in/top-stories/supreme-court-rejects-challenge-to-s634-bsa-mandating-hash-value-disclosure-for-electronic-evidence-535950), [explainer](https://blog.ipleaders.in/electronic-evidence-under-the-bsa-2023/) | Draft (not issue) a section 63 certificate pre-filled with the hash, collection method and custody trail; authorized expert completes Part B. Needs legal review. |
 | Vendors are adding AI triage, transcription, authenticity checks | [Magnet Copilot](https://magnetforensics.com/blog/magnet-axiom-8-6-magnet-copilot-offline-ai-capabilities-and-more), [Cellebrite Spring 2026](https://www.forensicfocus.com/webinars/inside-the-cellebrite-spring-2026-release/) | Our differentiator stays provenance and invalidation, not model power. Offline model with citation checks. |
 
-## Shipped or in flight
+## Shipped
 
-Evidence passport and ingestion, typed lookup, source-linked graph, timeline with
-unknown offsets, findings, claims with review gate and revalidation, ledger,
-recovery tracker, optional model adapter with Groq fallback, synthetic dataset
-and LoRA notebook, app shell (collapsible sidebar, multilingual UI, assistant,
-voice, command palette, dashboard).
+Backend routes and web views for each, covered by tests, an offline end-to-end
+acceptance test, a real-server smoke job and browser end-to-end tests in CI:
 
-## Next, in priority order
+1. Evidence passport and ingestion, typed lookup, source-linked graph, timeline with
+   unknown offsets, findings, full-text search.
+2. Claims, corrections that mark dependents stale, reviewer approval gate, revalidation.
+3. Canonical transactions (duplicate receipts), recovery tracker (hold is never recovery).
+4. Hash-chained audit trail; verified manifest and section 63 drafting aid (never issued
+   or certified); independence and gap rules; authenticity review (always unresolved);
+   read-only what-if scenarios.
+5. Tasks with dependencies, handover package, institution requests (simulated sending only).
+6. Victim portal (guided intake, reviewer-approved updates, points to 1930 and
+   cybercrime.gov.in, never files official reports).
+7. Optional model assistant (local or opt-in hosted for synthetic data) with deterministic
+   fallback; collapsible sidebar, hash routing, command palette, dashboard, 8-language
+   UI and browser voice input.
+8. Seeded synthetic training-dataset generator and an unexecuted LoRA notebook.
 
-1. **Audit trail ("black box", FR-28).** Append-only events for every write with
-   actor, request id and previous-hash chain; Audit view. Foundation for trust.
-2. **Tasks, deadlines and handover (FR-17, FR-32).** Case tasks with due dates and
-   dependencies, unread updates, shift handover package of reviewed facts and
-   open items. Targets the backlog problem.
-3. **Section 63 certificate draft and export manifest (FR-19, FR-33).** Hash-verified
-   manifest of originals plus a certificate draft; export re-checks access.
-4. **Victim portal (FR-14).** Guided complaint in the victim's language, evidence
-   checklist, recovery status read-only, direct pointer to 1930 and
-   cybercrime.gov.in; official submission is externally confirmed, never implied.
-5. **Institution requests (FR-16).** Scoped request to a bank or telecom with
-   authority, approval, due date and acknowledgement; mock adapter only.
-6. **Evidence gap engine (FR-26).** Rules that name missing bank confirmation,
-   original headers or timezone and suggest scoped next steps.
-7. **Search (FR-09).** Full-text across observations with filters enforced before
-   retrieval; semantic search only after a benchmark.
-8. **Digital twin / counterfactual (FR-24, FR-31).** Read-only what-if exclusion
-   that never mutates findings.
-9. **Audio and call-recording intake.** Local transcription as a derived artifact
-   with the original preserved and language tagged. **Needs validation.**
-10. **Authenticity review (FR-21).** Metadata, duplicate similarity and source
-    comparison; never a definitive deepfake verdict.
+## Still open
+
+| Item | Why it is not done |
+| --- | --- |
+| Kaggle baseline result and LoRA experiment | The smoke kernel has not left Kaggle's queue; LoRA waits on a passing baseline. |
+| Audio and call-recording intake (roadmap 9) | Needs validation with real investigators and a local transcription benchmark first. |
+| Native-speaker review of the 7 non-English UI languages and of playbooks | Needs people; translations are marked unreviewed in code and UI. |
+| Legal and domain review (section 63 wording, playbooks, institution requests) | Needs authorized legal review; the software only drafts. |
+| Production identity, PostgreSQL, isolated parser workers, signed audit checkpoints, restore drills | Out of scope for the synthetic demo build; see the blueprint's production gates. |
+| Accuracy metrics on labelled cases | Needs a reviewed evaluation set; synthetic acceptance runs are not metrics. |
 
 ## Principles that stay fixed
 
