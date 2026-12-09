@@ -10,6 +10,22 @@ export function writePreference(key: string, value: string, storage?: Writer): v
 }
 
 const sidebarKey = 'forensiciq.sidebar.collapsed';
+export const preferenceKeys = {
+  language: 'forensiciq.language',
+  theme: 'forensiciq.theme',
+  voice: 'forensiciq.voice',
+  speech: 'forensiciq.speechLanguage',
+  sidebar: sidebarKey,
+};
+
+export function clearPreferences(): boolean {
+  try {
+    for (const key of Object.values(preferenceKeys)) globalThis.localStorage.removeItem(key);
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 export function readSidebar(storage?: Reader): boolean {
   return readPreference(sidebarKey, storage) === 'true';

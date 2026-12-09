@@ -13,11 +13,12 @@ const limit = 500;
 
 type Turn = { question: string; reply?: Answer; error?: Message };
 
-export function Assistant({ token, caseId, visible, docked, voiceRequest, onClose, onNavigate }: {
+export function Assistant({ token, caseId, visible, docked, voiceRequest, voiceEnabled, speechLocale, onClose, onNavigate }: {
   token: string; caseId?: string; visible: boolean; docked: boolean; voiceRequest: number;
+  voiceEnabled: boolean; speechLocale: string;
   onClose: () => void; onNavigate: (page: CasePage) => void;
 }) {
-  const { t, number, locale } = useLocale();
+  const { t, number } = useLocale();
   const [turns, setTurns] = useState<Turn[]>([]);
   const [question, setQuestion] = useState('');
   const [busy, setBusy] = useState(false);
@@ -26,7 +27,7 @@ export function Assistant({ token, caseId, visible, docked, voiceRequest, onClos
   const transcript = useRef<HTMLOListElement>(null);
   const previousRequest = useRef(voiceRequest);
 
-  const voice = useVoice(locale, (text) => {
+  const voice = useVoice(speechLocale, (text) => {
     const command = voiceCommand(text);
     if (command && caseId) {
       onClose();
@@ -38,11 +39,11 @@ export function Assistant({ token, caseId, visible, docked, voiceRequest, onClos
   });
 
   useEffect(() => () => pending.current?.abort(), []);
-  useEffect(() => { if (!visible) voice.stop(); }, [visible, locale]);
+  useEffect(() => { if (!visible || !voiceEnabled) voice.stop(); }, [visible, voiceEnabled, speechLocale]);
   useEffect(() => {
     if (voiceRequest === previousRequest.current || !visible) return;
     previousRequest.current = voiceRequest;
-    if (token && caseId && voice.canDictate) voice.dictate();
+    if (voiceEnabled && token && caseId && voice.canDictate) voice.dictate();
   }, [visible, voiceRequest]);
   useEffect(() => {
     if (visible && transcript.current) transcript.current.scrollTop = transcript.current.scrollHeight;
@@ -96,14 +97,14 @@ export function Assistant({ token, caseId, visible, docked, voiceRequest, onClos
                   </a>
                 </li>)}</ul>
               </> : <p className="muted">{t('noSources')}</p>}
-              {turn.reply.answer && voice.canRead && <button className="secondary"
+              {voiceEnabled && turn.reply.answer && voice.canRead && <button className="secondary"
                 onClick={() => voice.read(turn.reply?.answer ?? '')}>{t('speak')}</button>}
             </> : <p role="status">{t('drafting')}</p>}
           </div>
         </li>)}
       </ol>
-      {voice.reading && <button className="secondary" onClick={voice.stopReading}>{t('stop')}</button>}
-      {!voice.canRead && turns.some((turn) => turn.reply?.answer) && <p className="muted">{t('speechUnavailable')}</p>}
+      {voiceEnabled && voice.reading && <button className="secondary" onClick={voice.stopReading}>{t('stop')}</button>}
+      {voiceEnabled && !voice.canRead && turns.some((turn) => turn.reply?.answer) && <p className="muted">{t('speechUnavailable')}</p>}
       <form onSubmit={submit}>
         <div className="field">
           <label htmlFor="assistant-question">{t('question')}</label>
@@ -113,12 +114,12 @@ export function Assistant({ token, caseId, visible, docked, voiceRequest, onClos
         </div>
         <div className="assistant-controls">
           <button disabled={busy || !question.trim()}>{t('send')}</button>
-          {voice.canDictate && <button type="button" className="secondary" onClick={voice.dictate}>
+          {voiceEnabled && voice.canDictate && <button type="button" className="secondary" onClick={voice.dictate}>
             {t(voice.listening ? 'stop' : 'voice')}
           </button>}
         </div>
         <p className="muted" aria-live="polite">
-          {voice.listening ? t('listening') : voice.notice ? t(voice.notice) : !voice.canDictate ? t('voiceUnavailable') : ''}
+          {voiceEnabled && (voice.listening ? t('listening') : voice.notice ? t(voice.notice) : !voice.canDictate ? t('voiceUnavailable') : '')}
         </p>
       </form>
     </>}
