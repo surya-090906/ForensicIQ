@@ -32,6 +32,7 @@ mod tasks;
 pub mod timeline;
 mod timeline_view;
 mod transactions;
+mod what_if;
 
 pub use evidence::{EvidenceStore, FsEvidenceStore, HashFuture, StoreFuture};
 
@@ -251,6 +252,7 @@ pub fn app(state: AppState) -> Router {
         )
         .route("/api/v1/cases/{id}/findings", get(findings::get_findings))
         .route("/api/v1/cases/{id}/gaps", get(gaps::get_gaps))
+        .route("/api/v1/cases/{id}/what-if", post(what_if::post_what_if))
         .route(
             "/api/v1/cases/{id}/independence",
             get(independence::get_independence),
