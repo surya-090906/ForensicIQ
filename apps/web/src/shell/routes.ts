@@ -54,7 +54,7 @@ export function parseHash(hash: string): Route {
 }
 
 export function href(page: Page, caseId?: string): string {
-  if (page === 'home') return '#/';
+  if (page === 'home') return caseId ? `#/?${new URLSearchParams({ case: caseId })}` : '#/';
   if (page === 'victimNew') return '#/victim/new';
   if (page === 'victimList' || page === 'victimDetail') return '#/victim/complaints';
   if (page === 'cases') return caseId ? `#/cases/${encodeURIComponent(caseId)}` : '#/cases';

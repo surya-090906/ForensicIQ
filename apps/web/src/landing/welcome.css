@@ -75,8 +75,9 @@
 .hero-copy h1 span + span { color: var(--accent); }
 .hero-copy > p { margin-top: 1.4rem; max-width: 28rem; font-size: clamp(1rem, 1.6vw, 1.35rem); }
 .hero-copy .hero-scroll { margin-top: 2rem; font-size: .875rem; font-weight: 700; }
+.hero-copy .hero-demo { margin-top: .5rem; }
 .hero-scroll span { color: var(--accent); padding-inline-end: .35rem; }
-.hero-beats { list-style: none; padding: 0; margin: 0; display: grid; }
+.hero-beats { list-style: none; padding: 0; margin: 0; display: grid; pointer-events: none; }
 .hero-beat { grid-area: 1 / 1; opacity: 0; max-width: 27rem; }
 .beat-number { display: block; margin-bottom: .75rem; color: var(--accent); font-weight: 700; }
 .hero-beat h2 { font-size: clamp(2.5rem, 5vw, 5rem); }

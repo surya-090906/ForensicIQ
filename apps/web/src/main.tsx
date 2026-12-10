@@ -1,8 +1,13 @@
 import { lazy, StrictMode, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
-import { isVictimToken, listCases, normalizeToken } from './api';
+import { getDemoSession, isVictimToken, listCases, normalizeToken } from './api';
+import type { DemoSession } from './api';
+import { DemoRunner } from './demo/DemoRunner';
+import type { DemoCase } from './demo/DemoRunner';
+import { DemoTour } from './demo/DemoTour';
 import { Locale, localeTools, useLocale } from './i18n/context';
+import { usePublicLocale } from './i18n/publicMessages';
 import { isLanguage, languages, translator } from './i18n/messages';
 import { Dialog } from './shell/Dialog';
 import { AssistantMark, ProductMark } from './shell/BrandMarks';
@@ -12,12 +17,13 @@ import { navigationPages } from './shell/navGroups';
 import { Palette } from './shell/Palette';
 import { clearPreferences, preferenceKeys, readPreference, readSidebar, saveSidebar, themes, writePreference } from './shell/preferences';
 import type { Preferences } from './shell/preferences';
-import { casePages, href, isPublicPage, parseHash, searchHref } from './shell/routes';
+import { casePages, href, isPublicPage, parseHash, searchHref, sourceHref, whatIfHref } from './shell/routes';
 import type { Page, Route, ShellPage } from './shell/routes';
 import { ErrorState, LoadingSkeleton, useLoad } from './ui';
 import type { DemoRole } from './views/Investigation';
 import './styles.css';
 import './shell/shell.css';
+import './demo/demo.css';
 
 const Welcome = lazy(() => import('./landing/Welcome'));
 const Auth = lazy(() => import('./landing/Auth'));
@@ -65,6 +71,8 @@ function App() {
   const [hash, setHash] = useState(() => window.location.hash);
   const [credential, setCredential] = useState('');
   const [verified, setVerified] = useState<{ credential: string; victim: boolean }>();
+  const [demo, setDemo] = useState<DemoSession>();
+  const [playDemo, setPlayDemo] = useState(false);
   useEffect(() => {
     const onHash = () => {
       if (!window.location.hash) window.history.replaceState(window.history.state, '', href('welcome'));
@@ -93,30 +101,52 @@ function App() {
   return <Locale.Provider value={locale}>
     {isPublicPage(page) ?
       <Suspense fallback={<p role="status">{locale.t('loading')}</p>}>
-        {page === 'welcome' ? <Welcome onLanguage={(value) => changePreference('language', value)} /> :
+        {page === 'welcome' ? <Welcome onLanguage={(value) => changePreference('language', value)} onPlayDemo={() => {
+          setPlayDemo(true);
+          window.location.hash = href('signin');
+        }} /> :
           <Auth key={page} page={page} onLanguage={(value) => changePreference('language', value)}
-            onConnect={(token, victim) => { setVerified({ credential: token, victim }); setCredential(token); }} />}
+            demo={demo} playDemo={playDemo}
+            onConnect={(token, victim, session) => {
+              const matched = session && Object.values(session).includes(token) ? session : undefined;
+              setDemo(matched);
+              if (!matched || token !== matched.investigator_token) setPlayDemo(false);
+              setVerified({ credential: token, victim });
+              setCredential(token);
+            }} />}
       </Suspense> :
       <Shell preferences={preferences} changePreference={changePreference} resetPreferences={() => setPreferences(defaults)}
         hash={hash} requestedRoute={{ ...requestedRoute, page }} credential={credential} verified={verified}
-        setCredential={(token) => { setVerified(undefined); setCredential(token); }} />}
+        demo={demo} setDemo={setDemo} playDemo={playDemo} clearPlayDemo={() => setPlayDemo(false)}
+        setCredential={(token) => {
+          if (!token) { setDemo(undefined); setPlayDemo(false); }
+          setVerified(undefined);
+          setCredential(token);
+        }} />}
   </Locale.Provider>;
 }
 
-function Shell({ preferences, changePreference, resetPreferences, hash, requestedRoute, credential, setCredential, verified }: {
+function Shell({ preferences, changePreference, resetPreferences, hash, requestedRoute, credential, setCredential, verified,
+  demo, setDemo, playDemo, clearPlayDemo }: {
   hash: string;
   requestedRoute: Route & { page: ShellPage };
   credential: string;
   setCredential: (value: string) => void;
   verified?: { credential: string; victim: boolean };
+  demo?: DemoSession;
+  setDemo: (session: DemoSession) => void;
+  playDemo: boolean;
+  clearPlayDemo: () => void;
   preferences: Preferences;
   changePreference: <K extends keyof Preferences>(key: K, value: Preferences[K]) => void;
   resetPreferences: () => void;
 }) {
   const { language, theme, voice, speech } = preferences;
   const { t } = useLocale();
+  const { t: publicText } = usePublicLocale();
+  const [tourCase, setTourCase] = useState<DemoCase>();
   const [connectionRetry, setConnectionRetry] = useState(0);
-  const [role, setRole] = useState<DemoRole>('');
+  const [detectedRole, setRole] = useState<DemoRole>('');
   const [lastCase, setLastCase] = useState<string>();
   const [collapsed, setCollapsed] = useState(() => readSidebar());
   const [drawer, setDrawer] = useState(false);
@@ -133,7 +163,11 @@ function Shell({ preferences, changePreference, resetPreferences, hash, requeste
   }), [credential, connectionRetry, verified]);
   const connected = identity.status === 'ready' && identity.value.credential === credential;
   const token = connected ? credential : '';
+  const demoConnected = Boolean(token && demo && Object.values(demo).includes(token));
   const victim = connected && identity.value.victim;
+  const role = demoConnected && demo
+    ? token === demo.reviewer_token ? 'reviewer' : token === demo.investigator_token ? 'investigator' : ''
+    : detectedRole;
   const navRole = victim ? 'victim' : role;
   const requestedPortal = requestedRoute.page === 'victimNew' || requestedRoute.page === 'victimList'
     || requestedRoute.page === 'victimDetail';
@@ -146,6 +180,15 @@ function Shell({ preferences, changePreference, resetPreferences, hash, requeste
   const assistantRoute = route.page === 'assistant';
   const assistantVisible = assistantRoute || assistant;
   if (assistantVisible && !assistantVisited) setAssistantVisited(true);
+
+  useEffect(() => {
+    if (!token || demo) return;
+    const controller = new AbortController();
+    void getDemoSession(controller.signal).then((session) => {
+      if (!controller.signal.aborted && Object.values(session).includes(token)) setDemo(session);
+    }).catch(() => {});
+    return () => controller.abort();
+  }, [token, demo, setDemo]);
 
   useEffect(() => {
     if (victim && !requestedPortal) window.location.replace(href('victimNew'));
@@ -181,7 +224,7 @@ function Shell({ preferences, changePreference, resetPreferences, hash, requeste
       /^#\/($|\?)/.test(previousHash.current) && /^#\/($|\?)/.test(hash))) {
       setDrawer(false);
       setAssistant(false);
-      content.current?.focus();
+      if (!document.activeElement?.closest('.demo-tour')) content.current?.focus();
     }
     previousHash.current = hash;
   }, [hash, route.page]);
@@ -195,10 +238,32 @@ function Shell({ preferences, changePreference, resetPreferences, hash, requeste
     setCredential('');
     setRole('');
     setLastCase(undefined);
+    setTourCase(undefined);
     setAssistant(false);
     setPalette(false);
     setVoiceRequest(0);
     handledVoiceRequest.current = 0;
+  }
+
+  function reconnect(token: string, target: string) {
+    setRole('');
+    setCredential(token);
+    window.location.hash = target;
+  }
+
+  function navigateTour(page: Page) {
+    if (!tourCase || !demo) return;
+    const { id, evidenceId, excludedEvidenceId } = tourCase;
+    if (page === 'victimList') {
+      if (demo.victim_token) reconnect(demo.victim_token, href(page));
+      return;
+    }
+    const target = page === 'evidence' && evidenceId ? sourceHref(id, evidenceId)
+      : page === 'what-if' && excludedEvidenceId ? whatIfHref(id, 'evidence', excludedEvidenceId)
+      : href(page, id);
+    setLastCase(id);
+    if (credential !== demo.investigator_token) reconnect(demo.investigator_token, target);
+    else window.location.hash = target;
   }
 
   function go(page: Page) {
@@ -277,6 +342,22 @@ function Shell({ preferences, changePreference, resetPreferences, hash, requeste
       </header>
       <main id="main-content" tabIndex={-1} ref={content}>
         {!assistantRoute && <h1>{t(route.page)}</h1>}
+        {demoConnected && demo && <nav className="demo-actions" aria-label="Demo accounts">
+          {token !== demo.investigator_token && <button className="secondary" type="button"
+            onClick={() => reconnect(demo.investigator_token, href('home', lastCase))}>{t('investigator')}</button>}
+          {token !== demo.reviewer_token && <button className="secondary" type="button"
+            onClick={() => reconnect(demo.reviewer_token, href('home', lastCase))}>{publicText('asReviewer')}</button>}
+          {demo.victim_token && token !== demo.victim_token && <button className="secondary" type="button"
+            onClick={() => demo.victim_token && reconnect(demo.victim_token, href('victimList'))}>{publicText('asVictim')}</button>}
+        </nav>}
+        {demo && token === demo.investigator_token && <DemoRunner session={demo} dashboard={route.page === 'home'}
+          autoStart={playDemo} onStart={clearPlayDemo} onFinish={(result) => {
+            setTourCase(result);
+            setReload((version) => version + 1);
+            window.location.hash = href('home', result.id);
+          }} />}
+        {tourCase && demo && <DemoTour onNavigate={navigateTour} victimAvailable={Boolean(demo.victim_token)}
+          onDismiss={() => { setTourCase(undefined); content.current?.focus(); }} />}
         {portal && <Suspense fallback={loadingView}><VictimNotice /></Suspense>}
         {!credential && route.page !== 'assistant' && route.page !== 'settings' && route.page !== 'playbooks'
           && <Connect onConnect={setCredential} showTour={route.page === 'home'} />}

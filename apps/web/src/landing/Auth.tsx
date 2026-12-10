@@ -1,14 +1,20 @@
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
-import { isVictimToken, normalizeToken } from '../api';
+import { ApiError, getDemoSession, isVictimToken, normalizeToken } from '../api';
+import type { DemoSession } from '../api';
 import { usePublicLocale } from '../i18n/publicMessages';
 import { href } from '../shell/routes';
 import { Backdrop, Brand, LanguagePicker, SafetyFooter } from './PublicParts';
 import type { LanguageProps } from './PublicParts';
 
-export default function Auth({ page, onConnect, onLanguage }: LanguageProps & {
+type DemoRole = 'investigator' | 'reviewer' | 'victim';
+type Connect = (token: string, victim: boolean, session?: DemoSession) => void;
+
+export default function Auth({ page, onConnect, onLanguage, demo, playDemo }: LanguageProps & {
   page: 'signin' | 'signup';
-  onConnect: (token: string, victim: boolean) => void;
+  onConnect: Connect;
+  demo?: DemoSession;
+  playDemo: boolean;
 }) {
   const { t } = usePublicLocale();
   const heading = useRef<HTMLHeadingElement>(null);
@@ -30,7 +36,7 @@ export default function Auth({ page, onConnect, onLanguage }: LanguageProps & {
           <a className="public-text-link" href={href('welcome')}>{t('productTour')}</a>
         </div>
         <div className="auth-content">
-          {signingIn ? <SignIn onConnect={onConnect} /> : <RequestAccess />}
+          {signingIn ? <SignIn onConnect={onConnect} demo={demo} playDemo={playDemo} /> : <RequestAccess />}
         </div>
       </div>
       {!signingIn && <section className="auth-local" aria-labelledby="local-demo-title">
@@ -46,37 +52,50 @@ export default function Auth({ page, onConnect, onLanguage }: LanguageProps & {
   </div>;
 }
 
-function SignIn({ onConnect }: { onConnect: (token: string, victim: boolean) => void }) {
+function SignIn({ onConnect, demo, playDemo }: { onConnect: Connect; demo?: DemoSession; playDemo: boolean }) {
   const { t } = usePublicLocale();
   const [visible, setVisible] = useState(false);
   const [error, setError] = useState<'tokenInvalid' | 'authFailed'>();
+  const [demoError, setDemoError] = useState<'demoDisabled' | 'authFailed'>();
   const [busy, setBusy] = useState(false);
   const field = useRef<HTMLInputElement>(null);
   const pending = useRef<AbortController | null>(null);
   useEffect(() => () => pending.current?.abort(), []);
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  useEffect(() => {
+    if (!playDemo) return;
+    const timer = window.setTimeout(() => void connect('investigator'), 0);
+    return () => window.clearTimeout(timer);
+  }, [playDemo]);
+
+  async function connect(role?: DemoRole) {
     if (pending.current) return;
-    let token: string;
-    try {
-      token = normalizeToken(field.current?.value ?? '');
-    } catch {
-      setError('tokenInvalid');
-      field.current?.focus();
-      return;
-    }
     const controller = new AbortController();
     pending.current = controller;
     setBusy(true);
     setError(undefined);
+    setDemoError(undefined);
     try {
+      const session = role ? await getDemoSession(controller.signal) : demo;
+      if (controller.signal.aborted) return;
+      if (role && session && field.current) field.current.value = session[`${role}_token`] ?? '';
+      let token: string;
+      try {
+        token = normalizeToken(field.current?.value ?? '');
+      } catch {
+        setError('tokenInvalid');
+        field.current?.focus();
+        return;
+      }
       const victim = await isVictimToken(token, controller.signal);
       if (controller.signal.aborted) return;
-      onConnect(token, victim);
+      onConnect(token, victim, session);
       window.location.hash = href('home');
-    } catch {
-      if (!controller.signal.aborted) setError('authFailed');
+    } catch (failure) {
+      if (!controller.signal.aborted) {
+        if (role) setDemoError(failure instanceof ApiError && failure.status === 404 ? 'demoDisabled' : 'authFailed');
+        else setError('authFailed');
+      }
     } finally {
       if (!controller.signal.aborted) {
         pending.current = null;
@@ -86,8 +105,18 @@ function SignIn({ onConnect }: { onConnect: (token: string, victim: boolean) => 
   }
 
   return <>
+    <div className="auth-demo">
+      <button className="public-button public-secondary" type="button" disabled={busy}
+        onClick={() => void connect('investigator')}>{t('useDemo')}</button>
+      {demo && <div className="auth-demo-roles">
+        <button className="public-text-link" type="button" disabled={busy} onClick={() => void connect('reviewer')}>{t('asReviewer')}</button>
+        {demo.victim_token && <button className="public-text-link" type="button" disabled={busy}
+          onClick={() => void connect('victim')}>{t('asVictim')}</button>}
+      </div>}
+      {demoError && <p role="alert">{t(demoError)}</p>}
+    </div>
     <p id="auth-token-help">{t('tokenHelp')}</p>
-    <form onSubmit={submit} noValidate>
+    <form onSubmit={(event: FormEvent<HTMLFormElement>) => { event.preventDefault(); void connect(); }} noValidate>
       <label htmlFor="auth-token">{t('token')}</label>
       <div className="auth-token">
         <input id="auth-token" ref={field} name="token" type={visible ? 'text' : 'password'}
