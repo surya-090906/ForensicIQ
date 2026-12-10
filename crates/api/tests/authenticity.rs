@@ -2,7 +2,7 @@ mod investigation_support;
 
 use serde_json::json;
 
-use investigation_support::{check_reviewer, create_case, fixture, get, upload};
+use investigation_support::{check_membership, create_case, fixture, get, upload};
 
 #[tokio::test]
 async fn authenticity_reviews_only_evidence_in_the_assigned_case() {
@@ -90,5 +90,5 @@ async fn authenticity_reviews_only_evidence_in_the_assigned_case() {
     assert_eq!(isolated["items"][0]["evidence_id"], foreign);
     assert_eq!(isolated["items"][0]["exact_duplicate_of"], json!([]));
     assert_eq!(isolated["items"][0]["near_duplicates"], json!([]));
-    check_reviewer(&app, &pool, &case, "authenticity", &review).await;
+    check_membership(&app, &pool, &case, "authenticity", &review).await;
 }

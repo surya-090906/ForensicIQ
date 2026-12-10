@@ -157,9 +157,6 @@ pub(crate) async fn draft(
     .await
     .map_err(database_error)?
     .ok_or(StatusCode::NOT_FOUND)?;
-    if !matches!(actor, Actor::Investigator) {
-        return Err(StatusCode::FORBIDDEN);
-    }
     let integrity = original.integrity(&state).await;
     if integrity != "verified" {
         return Ok((

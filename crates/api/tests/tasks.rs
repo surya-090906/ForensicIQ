@@ -3,12 +3,12 @@ mod investigation_support;
 
 use axum::http::StatusCode;
 use investigation_support::{
-    INVESTIGATOR, REVIEWER, check_reviewer, create_case, fixture, get, json, request,
+    INVESTIGATOR, check_membership, create_case, fixture, get, json, request,
 };
 use serde_json::json;
 
 #[tokio::test]
-async fn task_workflow_enforces_scope_ownership_and_dependencies() {
+async fn task_workflow_enforces_scope_and_dependencies() {
     let (app, pool) = fixture().await;
     let case = create_case(&app).await;
     let base = format!("/api/v1/cases/{case}/tasks");
@@ -17,13 +17,7 @@ async fn task_workflow_enforces_scope_ownership_and_dependencies() {
         assert_eq!(response.status(), status);
         response
     };
-    create(
-        REVIEWER,
-        json!({"title": "Unavailable"}),
-        StatusCode::NOT_FOUND,
-    )
-    .await;
-    check_reviewer(&app, &pool, &case, "tasks", &json!({"items": []})).await;
+    check_membership(&app, &pool, &case, "tasks", &json!({"items": []})).await;
 
     for body in [
         json!({"title": "Invalid", "due_at": "2026-02-30T00:00:00Z"}),
@@ -45,7 +39,7 @@ async fn task_workflow_enforces_scope_ownership_and_dependencies() {
     let first_id = first["id"].as_str().unwrap();
     let second = json(
         create(
-            REVIEWER,
+            INVESTIGATOR,
             json!({"title": "Review receipt", "due_at": "2026-03-01T23:30:00Z",
             "assignee_id": "demo-investigator", "depends_on_task_id": first_id}),
             StatusCode::CREATED,
@@ -85,7 +79,6 @@ async fn task_workflow_enforces_scope_ownership_and_dependencies() {
         assert_eq!(response.status(), status);
         response
     };
-    change(first_id, "complete", REVIEWER, StatusCode::FORBIDDEN).await;
     let blocked = change(second_id, "complete", INVESTIGATOR, StatusCode::CONFLICT).await;
     assert_eq!(json(blocked).await, json!({"blocked_by": first_id}));
     let error = sqlx::query("UPDATE tasks SET status = 'done' WHERE id = ?")
@@ -100,7 +93,7 @@ async fn task_workflow_enforces_scope_ownership_and_dependencies() {
 
     change(first_id, "complete", INVESTIGATOR, StatusCode::NO_CONTENT).await;
     change(second_id, "complete", INVESTIGATOR, StatusCode::NO_CONTENT).await;
-    change(second_id, "cancel", REVIEWER, StatusCode::CONFLICT).await;
+    change(second_id, "cancel", INVESTIGATOR, StatusCode::CONFLICT).await;
     change(third_id, "cancel", INVESTIGATOR, StatusCode::NO_CONTENT).await;
     change(third_id, "complete", INVESTIGATOR, StatusCode::CONFLICT).await;
 

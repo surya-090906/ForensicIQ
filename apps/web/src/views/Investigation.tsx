@@ -15,10 +15,9 @@ const views = { lookup: LookupView, graph: GraphView, timeline: TimelineView, fi
   ledger: LedgerView, recovery: RecoveryView };
 type ViewPage = keyof typeof views | 'claims';
 
-export type DemoRole = '' | 'investigator' | 'reviewer';
 
-export function CaseInvestigation({ token, caseId, page, subjectId, role, setRole }: {
-  token: string; caseId: string; page?: CasePage; subjectId?: string; role: DemoRole; setRole: (role: DemoRole) => void;
+export function CaseInvestigation({ token, caseId, page, subjectId }: {
+  token: string; caseId: string; page?: CasePage; subjectId?: string;
 }) {
   const { t } = useLocale();
   const active = page === 'claims' || (page && page in views) ? page as ViewPage : undefined;
@@ -30,8 +29,7 @@ export function CaseInvestigation({ token, caseId, page, subjectId, role, setRol
     return <section key={item} className="panel" hidden={item !== active}>
       <Suspense fallback={<p className="muted" role="status">{t('loading')}</p>}>
         {View ? <View token={token} caseId={caseId} subjectId={item === active ? subjectId : undefined} />
-          : <ClaimsView token={token} caseId={caseId} subjectId={item === active ? subjectId : undefined}
-            role={role} setRole={setRole} />}
+          : <ClaimsView token={token} caseId={caseId} subjectId={item === active ? subjectId : undefined} />}
       </Suspense>
     </section>;
   });

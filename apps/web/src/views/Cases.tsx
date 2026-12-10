@@ -1,14 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
-import type { FormEvent, ReactNode } from 'react';
+import type { FormEvent } from 'react';
 import { createCase, getCase } from '../api';
 import type { CaseInput, CaseRecord } from '../api';
 import { CaseDate, Feedback, LoadingSkeleton, useLoad } from '../ui';
 import type { Load } from '../ui';
 
-export function Cases({ token, onDisconnect, selection, cases, refresh, onSelect, casePanel }: {
+export function Cases({ token, onDisconnect, selection, cases, refresh, onSelect }: {
   token: string; onDisconnect: () => void; selection?: string;
   cases: Load<CaseRecord[]>; refresh: () => void; onSelect: (id: string) => void;
-  casePanel?: (id: string) => ReactNode;
 }) {
   const [creating, setCreating] = useState(false);
   const newCaseButtonRef = useRef<HTMLButtonElement | null>(null);
@@ -77,7 +76,7 @@ export function Cases({ token, onDisconnect, selection, cases, refresh, onSelect
       {creating ? (
         <CreateCaseForm token={token} onCreated={caseCreated} onCancel={cancelCreate} />
       ) : selection ? (
-        <CaseDetail key={selection} token={token} id={selection} onDisconnect={onDisconnect} casePanel={casePanel} />
+        <CaseDetail key={selection} token={token} id={selection} onDisconnect={onDisconnect} />
       ) : (
         <section className="panel detail-panel" aria-labelledby="empty-detail-heading">
           <h2 id="empty-detail-heading">Case details</h2>
@@ -88,8 +87,8 @@ export function Cases({ token, onDisconnect, selection, cases, refresh, onSelect
   );
 }
 
-function CaseDetail({ token, id, onDisconnect, casePanel }: {
-  token: string; id: string; onDisconnect: () => void; casePanel?: (id: string) => ReactNode;
+function CaseDetail({ token, id, onDisconnect }: {
+  token: string; id: string; onDisconnect: () => void;
 }) {
   const [reload, setReload] = useState(0);
   const result = useLoad((signal) => getCase(token, id, signal), [token, id, reload]);
@@ -118,7 +117,6 @@ function CaseDetail({ token, id, onDisconnect, casePanel }: {
             <div><dt>Created (UTC)</dt><dd><CaseDate value={result.value.created_at} includeTime /></dd></div>
             <div><dt>Case ID</dt><dd className="case-id">{result.value.id}</dd></div>
           </dl>
-          {casePanel?.(id)}
         </>
       )}
     </section>

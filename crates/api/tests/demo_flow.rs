@@ -5,7 +5,7 @@ use std::{path::PathBuf, sync::Arc};
 
 use axum::{Router, http::StatusCode};
 use forensiciq_api::{AppState, DemoCredentials, FsEvidenceStore, app, migrate};
-use investigation_support::{INVESTIGATOR, REVIEWER, create_case, get, json as payload, request};
+use investigation_support::{INVESTIGATOR, create_case, get, json as payload, request};
 use serde_json::{Value, json};
 use sqlx::sqlite::SqlitePoolOptions;
 use uuid::Uuid;
@@ -149,7 +149,7 @@ async fn synthetic_demo_runs_offline_through_handover() {
         .await
         .unwrap();
     migrate(&pool).await.unwrap();
-    let credentials = DemoCredentials::new(INVESTIGATOR.into(), REVIEWER.into()).unwrap();
+    let credentials = DemoCredentials::new(INVESTIGATOR.into()).unwrap();
     let app = app(AppState::new_with_store(
         pool.clone(),
         credentials,
@@ -157,14 +157,6 @@ async fn synthetic_demo_runs_offline_through_handover() {
     ));
     let case = create_case(&app).await;
     let demo = Demo { app, case };
-    sqlx::query(
-        "INSERT INTO case_members (organization_id, case_id, actor_id)
-                 VALUES ('forensiciq-demo', ?, 'demo-reviewer')",
-    )
-    .bind(&demo.case)
-    .execute(&pool)
-    .await
-    .unwrap();
 
     let receipt = demo.ingest("receipt.csv", RECEIPT).await;
     let copy = demo.ingest("receipt-copy.csv", COPY).await;
@@ -337,8 +329,13 @@ async fn synthetic_demo_runs_offline_through_handover() {
 
     let review = format!("{claim_route}/review");
     let approval = json!({"decision": "approve", "reason": "Checked the cited payment records."});
-    demo.post(&review, REVIEWER, approval.clone(), StatusCode::NO_CONTENT)
-        .await;
+    demo.post(
+        &review,
+        INVESTIGATOR,
+        approval.clone(),
+        StatusCode::NO_CONTENT,
+    )
+    .await;
     assert_eq!(demo.claim_status(claim_id).await, "approved");
     let correction = demo
         .post(
@@ -352,7 +349,12 @@ async fn synthetic_demo_runs_offline_through_handover() {
     assert_eq!(correction["stale_claim_ids"], json!([claim_id]));
     assert_eq!(demo.claim_status(claim_id).await, "stale");
     let blocked = demo
-        .post(&review, REVIEWER, approval.clone(), StatusCode::CONFLICT)
+        .post(
+            &review,
+            INVESTIGATOR,
+            approval.clone(),
+            StatusCode::CONFLICT,
+        )
         .await;
     assert_eq!(
         blocked["blocked_by"],
@@ -366,7 +368,7 @@ async fn synthetic_demo_runs_offline_through_handover() {
     )
     .await;
     assert_eq!(demo.claim_status(claim_id).await, "draft");
-    demo.post(&review, REVIEWER, approval, StatusCode::NO_CONTENT)
+    demo.post(&review, INVESTIGATOR, approval, StatusCode::NO_CONTENT)
         .await;
     assert_eq!(demo.claim_status(claim_id).await, "approved");
 

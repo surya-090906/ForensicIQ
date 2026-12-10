@@ -2,7 +2,7 @@
 
 `GET /api/v1/cases/{case_id}/matches` returns up to 500 leads in stable order,
 with exact results first, then normalized results, then near results. An
-investigator or assigned reviewer can read the case. Non-members receive
+assigned investigator can read the case. Non-members receive
 `404`. Responses send `Cache-Control: no-store`. An empty case returns
 `{"items":[]}`.
 

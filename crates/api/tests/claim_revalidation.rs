@@ -2,8 +2,8 @@ mod investigation_support;
 
 use axum::http::{StatusCode, header};
 use investigation_support::{
-    INVESTIGATOR, REVIEWER, check_reviewer, create_case, fixture, get, json as response_json,
-    request, upload,
+    INVESTIGATOR, check_membership, create_case, fixture, get, json as response_json, request,
+    upload,
 };
 use serde_json::json;
 
@@ -37,15 +37,8 @@ async fn revalidation_restores_review_and_a_later_correction_blocks_approval() {
     let cross_case = format!("/api/v1/cases/{other}/claims/{id}/revalidate");
     let unknown = format!("{claims}/{}/revalidate", uuid::Uuid::new_v4());
 
-    assert_eq!(
-        request(&app, "POST", &revalidate, REVIEWER, reason)
-            .await
-            .status(),
-        StatusCode::NOT_FOUND
-    );
-    check_reviewer(&app, &pool, &case, "claims", &json!([claim])).await;
+    check_membership(&app, &pool, &case, "claims", &json!([claim])).await;
     for (path, token, status) in [
-        (revalidate.as_str(), REVIEWER, StatusCode::FORBIDDEN),
         (revalidate.as_str(), INVESTIGATOR, StatusCode::CONFLICT),
         (cross_case.as_str(), INVESTIGATOR, StatusCode::NOT_FOUND),
         (unknown.as_str(), INVESTIGATOR, StatusCode::NOT_FOUND),
@@ -114,7 +107,7 @@ async fn revalidation_restores_review_and_a_later_correction_blocks_approval() {
     let review = format!("{claims}/{id}/review");
     let approve = r#"{"decision":"approve","reason":"Reviewed corrected source"}"#;
     assert_eq!(
-        request(&app, "POST", &review, REVIEWER, approve)
+        request(&app, "POST", &review, INVESTIGATOR, approve)
             .await
             .status(),
         StatusCode::NO_CONTENT
@@ -130,7 +123,7 @@ async fn revalidation_restores_review_and_a_later_correction_blocks_approval() {
     );
     let stale = &get(&app, &case, "claims").await[0];
     assert_eq!(stale["status"], "stale");
-    let response = request(&app, "POST", &review, REVIEWER, approve).await;
+    let response = request(&app, "POST", &review, INVESTIGATOR, approve).await;
     assert_eq!(response.status(), StatusCode::CONFLICT);
     assert_eq!(
         response_json(response).await,

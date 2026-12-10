@@ -2,9 +2,9 @@
 
 Contract the Rust API and the React workspace both build against. All routes are
 `GET`, scoped by organization and case exactly like the evidence routes
-(investigator and assigned reviewer may read; non-members get `404`), and send
+(assigned investigator may read; non-members get `404`), and send
 `Cache-Control: no-store`. Every item links back to evidence through
-`evidence_id`, `observation_id` and `locator`, so a reviewer can open the source.
+`evidence_id`, `observation_id` and `locator`, so the investigator can open the source.
 
 Nothing here asserts identity or guilt. A shared identifier is a *lead*; two
 nodes are never merged into one person.

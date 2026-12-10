@@ -1,6 +1,6 @@
 mod investigation_support;
 
-use investigation_support::{check_reviewer, create_case, fixture, get, upload};
+use investigation_support::{check_membership, create_case, fixture, get, upload};
 use serde_json::json;
 
 #[tokio::test]
@@ -46,5 +46,5 @@ async fn matches_are_case_scoped_cross_evidence_leads() {
     assert_eq!(lookup["items"].as_array().unwrap().len(), 2);
     assert_eq!(lookup["items"][0]["normalized"], "****9012");
     assert_eq!(lookup["items"][0]["raw"], "****9012");
-    check_reviewer(&app, &pool, &case, "matches", &result).await;
+    check_membership(&app, &pool, &case, "matches", &result).await;
 }

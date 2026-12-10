@@ -11,14 +11,14 @@ Non-members and requests outside the selected case receive `404`.
 | Method and path | Actor | Result |
 | --- | --- | --- |
 | POST base path | Investigator | `201` and a `draft` request |
-| POST `/{rid}/submit` | Creator | `204`, moves draft to pending approval |
-| POST `/{rid}/decision` | Reviewer other than the creator | `204`, approves or rejects a pending request |
+| POST `/{rid}/submit` | Investigator | `204`, moves draft to pending approval |
+| POST `/{rid}/decision` | Investigator | `204`, approves or rejects a pending request |
 | POST `/{rid}/mock-send` | Investigator | `200`, moves an approved request to sent_mock |
 | POST `/{rid}/acknowledge` | Investigator | `204`, moves sent_mock to acknowledged |
 | POST `/{rid}/response` | Investigator | `204`, moves acknowledged to responded |
 | POST `/{rid}/close` | Investigator | `204`, moves responded to closed |
-| GET base path | Case member | `200` with `{"items":[...]}` |
-| GET `/{rid}` | Case member | `200` with request fields and ordered `events` |
+| GET base path | Investigator | `200` with `{"items":[...]}` |
+| GET `/{rid}` | Investigator | `200` with request fields and ordered `events` |
 
 Draft JSON requires `recipient_kind` (`bank`, `telecom`, `platform`, or `other`),
 `recipient_name` (1-200 characters), `purpose` and `scope` (1-1000 each),
@@ -34,7 +34,7 @@ characters). Acknowledgement and response JSON each require a `note` (1-2000
 characters) recorded manually from authorized paperwork. Mock send returns
 `{"message":"simulated: nothing was sent"}`.
 
-A forbidden actor receives `403`, an invalid transition `409`, and invalid
-field values `422`. Creation and every transition atomically append a request
+Invalid transitions return `409` and invalid field values return `422`.
+Creation and every transition atomically append a request
 event and a case audit event. Request events include sequence, kind, actor ID,
 detail, and creation timestamp.

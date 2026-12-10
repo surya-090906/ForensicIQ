@@ -1,7 +1,7 @@
 # Authenticity review API
 
 `GET /api/v1/cases/{case_id}/authenticity` is scoped to the authenticated
-organization and case. The investigator and assigned reviewer may read it.
+organization and case. The investigator may read it.
 Non-members receive `404`. Responses send `Cache-Control: no-store`.
 
 The response contains `items`, `truncated`, and a `limitations` string.
@@ -17,7 +17,7 @@ Each item contains these fields:
 - `format_checks` lists objects with `check`, `result` (`ok` or `attention`),
   and `detail`. The checks are `extension_vs_media_type`, `parse_status`,
   `size_vs_observation_count`, and `custody_events` (recorded event count).
-- `review_prompts` asks reviewers to compare against an independently originated
+- `review_prompts` asks the investigator to compare against an independently originated
   record and check original headers or metadata with the source system.
 
 Items and duplicate lists are ordered by evidence ID. Near-duplicate comparison

@@ -51,7 +51,7 @@ pub(crate) struct Task {
 }
 
 fn valid_assignee(id: &str) -> bool {
-    id == Actor::Investigator.id() || id == Actor::Reviewer.id()
+    id == Actor::Investigator.id()
 }
 
 pub(crate) fn deadline_utc(raw: &str) -> Option<String> {
@@ -186,9 +186,9 @@ pub(crate) async fn select(
     assignee: Option<&str>,
     limit: i64,
 ) -> Result<Vec<Task>, StatusCode> {
-    sqlx::query_as::<_, Task>(&format!(
+    let mut tasks = sqlx::query_as::<_, Task>(&format!(
         "SELECT {COLUMNS} FROM tasks WHERE organization_id = ?1 AND case_id = ?2
-           AND (?3 IS NULL OR status = ?3) AND (?4 IS NULL OR assignee_id = ?4)
+           AND (?3 IS NULL OR status = ?3) AND (?4 IS NULL OR assignee_id IS NOT NULL)
          ORDER BY rtrim(due_at, 'Z') NULLS LAST, created_at, id LIMIT ?5"
     ))
     .bind(DEMO_ORGANIZATION)
@@ -198,7 +198,14 @@ pub(crate) async fn select(
     .bind(limit)
     .fetch_all(db)
     .await
-    .map_err(database_error)
+    .map_err(database_error)?;
+    // Existing assignments resolve to the sole investigator.
+    for task in &mut tasks {
+        if let Some(assignee) = &mut task.assignee_id {
+            Actor::Investigator.id().clone_into(assignee);
+        }
+    }
+    Ok(tasks)
 }
 
 pub(crate) async fn complete(
@@ -234,24 +241,19 @@ async fn transition(
     require_member(&mut *tx, &case_id, &actor)
         .await
         .map_err(IntoResponse::into_response)?;
-    let (creator, assignee, status, blocked_by): (String, Option<String>, String, Option<String>) =
-        sqlx::query_as(
-            "SELECT t.created_by, t.assignee_id, t.status,
-                    CASE WHEN d.status IS NOT 'done' THEN t.depends_on_task_id END
+    let (status, blocked_by): (String, Option<String>) = sqlx::query_as(
+        "SELECT t.status, CASE WHEN d.status IS NOT 'done' THEN t.depends_on_task_id END
              FROM tasks t LEFT JOIN tasks d ON d.organization_id = t.organization_id
              AND d.case_id = t.case_id AND d.id = t.depends_on_task_id
              WHERE t.organization_id = ? AND t.case_id = ? AND t.id = ?",
-        )
-        .bind(DEMO_ORGANIZATION)
-        .bind(&case_id)
-        .bind(&task_id)
-        .fetch_optional(&mut *tx)
-        .await
-        .map_err(db_error)?
-        .ok_or_else(|| StatusCode::NOT_FOUND.into_response())?;
-    if creator != actor.id() && assignee.as_deref() != Some(actor.id()) {
-        return Err(StatusCode::FORBIDDEN.into_response());
-    }
+    )
+    .bind(DEMO_ORGANIZATION)
+    .bind(&case_id)
+    .bind(&task_id)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(db_error)?
+    .ok_or_else(|| StatusCode::NOT_FOUND.into_response())?;
     if status != "open" {
         return Err(StatusCode::CONFLICT.into_response());
     }

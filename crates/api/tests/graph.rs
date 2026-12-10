@@ -1,6 +1,6 @@
 mod investigation_support;
 
-use investigation_support::{check_reviewer, create_case, fixture, get, upload};
+use investigation_support::{check_membership, create_case, fixture, get, upload};
 use serde_json::json;
 
 #[tokio::test]
@@ -61,5 +61,5 @@ async fn graph_keeps_evidence_separate_and_links_each_identifier_to_its_sources(
             })));
         }
     }
-    check_reviewer(&app, &pool, &case, "graph", &graph).await;
+    check_membership(&app, &pool, &case, "graph", &graph).await;
 }

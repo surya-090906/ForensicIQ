@@ -1,4 +1,4 @@
-# Seeds the synthetic demo case. Needs the API running and the two demo tokens in the
+# Seeds the synthetic demo case. Needs the API running and the investigator token in the
 # environment (see README). Synthetic data only.
 param([string]$Base = 'http://127.0.0.1:3000')
 $ErrorActionPreference = 'Stop'

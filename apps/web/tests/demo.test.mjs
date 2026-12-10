@@ -56,13 +56,13 @@ test('the run orders case stages after access and the tour covers every requeste
   assert.equal(new Set(demoSteps.map(({ id }) => id)).size, demoSteps.length);
   for (const { code } of scenarios) {
     assert.deepEqual(demoSteps.filter(({ id }) => id.startsWith(`${code}/`)).map(({ id }) => id.split('/')[1]),
-      ['create', 'evidence', 'claims', 'ledger', 'recovery', 'tasks', 'requests', 'complaint', 'verify']);
+      ['create', 'evidence', 'claims', 'ledger', 'recovery', 'tasks', 'requests', 'verify']);
   }
   assert.equal(demoSteps.length, 1 + caseSteps.length * scenarios.length);
   assert.ok(tourStops.length >= 12 && tourStops.length <= 15);
   assert.deepEqual(tourStops.flatMap(({ pages }) => pages).sort(),
     ['home', 'evidence', 'graph', 'timeline', 'findings', 'claims', 'ledger', 'recovery', 'gaps', 'authenticity',
-      'what-if', 'audit', 'manifest', 'tasks', 'requests', 'handover', 'assistant', 'playbooks', 'victimList'].sort());
+      'what-if', 'audit', 'manifest', 'tasks', 'requests', 'handover', 'assistant', 'playbooks'].sort());
   for (const page of tourStops.flatMap(({ pages }) => pages)) {
     assert.equal(parseHash(href(page, 'demo/case')).page, page);
   }
@@ -70,7 +70,7 @@ test('the run orders case stages after access and the tour covers every requeste
 });
 
 test('demo session fetch is unauthenticated, bypasses caches and preserves the off status', async (t) => {
-  const session = { investigator_token: 'a'.repeat(64), reviewer_token: 'b'.repeat(64), victim_token: null };
+  const session = { investigator_token: 'a'.repeat(64) };
   const fetch = t.mock.method(globalThis, 'fetch', async () => new Response(null, { status: 404 }));
   fetch.mock.mockImplementationOnce(async () => Response.json(session));
   const signal = new AbortController().signal;

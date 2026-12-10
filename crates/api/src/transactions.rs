@@ -96,9 +96,6 @@ pub(crate) async fn create_transaction(
     require_member(&state.pool, &case_id, &actor)
         .await
         .map_err(IntoResponse::into_response)?;
-    if !matches!(actor, Actor::Investigator) {
-        return Err(StatusCode::FORBIDDEN.into_response());
-    }
 
     let Json(input) = input.map_err(IntoResponse::into_response)?;
     let provider = input.provider.trim();

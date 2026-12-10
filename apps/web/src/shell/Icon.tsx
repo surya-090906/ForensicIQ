@@ -3,10 +3,6 @@ import type { ShellPage } from './routes';
 const paths: Record<ShellPage | 'menu' | 'collapse' | 'voice' | 'search' | 'close', string> = {
   home: 'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
   cases: 'M3 7V5h7l2 2h9v12H3z',
-  complaints: 'M5 3h14v18H5z M8 8h8 M8 12h8 M8 16h5',
-  victimNew: 'M5 3h14v18H5z M8 12h8 M12 8v8',
-  victimList: 'M5 3h14v18H5z M8 8h8 M8 12h8 M8 16h5',
-  victimDetail: 'M5 3h14v18H5z M8 8h8 M8 12h8 M8 16h5',
   evidence: 'M5 3h9l5 5v13H5z M14 3v6h5 M8 13h8 M8 17h8',
   lookup: 'M10 3a7 7 0 1 0 0 14 7 7 0 1 0 0-14 M15 15l6 6',
   graph: 'M4 4h5v5H4z M15 3h5v5h-5z M11 16h5v5h-5z M9 6h6 M7 9l5 7 M17 8l-3 8',

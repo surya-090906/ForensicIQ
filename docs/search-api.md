@@ -1,7 +1,7 @@
 # Case search (FR-09)
 
 `GET /api/v1/cases/{id}/search?q=&evidence_id=&filename=&limit=&after=`
-requires investigator or assigned reviewer membership. Non-members receive
+requires investigator membership. Non-members receive
 `404`. Responses send `Cache-Control: no-store`.
 
 - `q` is required and must contain 1–200 Unicode characters after trimming.

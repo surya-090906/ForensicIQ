@@ -4,10 +4,8 @@ import { expect, test } from '@playwright/test';
 import type { APIRequestContext, Page } from '@playwright/test';
 
 export const investigatorToken = process.env.E2E_INVESTIGATOR_TOKEN ?? '';
-export const reviewerToken = process.env.E2E_REVIEWER_TOKEN ?? '';
-export const victimToken = process.env.E2E_VICTIM_TOKEN ?? '';
-export const hasStaffTokens = Boolean(investigatorToken && reviewerToken);
-export const missingStaffTokens = 'Set E2E_INVESTIGATOR_TOKEN and E2E_REVIEWER_TOKEN to run browser tests.';
+export const hasInvestigatorToken = Boolean(investigatorToken);
+export const missingInvestigatorToken = 'Set E2E_INVESTIGATOR_TOKEN to run browser tests.';
 export const proposition = 'The receipt records a payment of INR 75000.';
 
 export async function seedCase(request: APIRequestContext) {
@@ -58,7 +56,7 @@ export async function seedCase(request: APIRequestContext) {
     },
   });
   expect(claim.status(), 'Create the source-linked claim').toBe(201);
-  return { id, title, bankId };
+  return { id, title, bankId, observationId: receiptObservations[0] };
 }
 
 export async function connect(page: Page, token: string, hash = '#/') {
@@ -71,17 +69,17 @@ export async function enterToken(page: Page, token: string) {
   await page.getByRole('button', { name: 'Connect', exact: true }).click();
 }
 
-export const browserTest = test.extend<{ browserErrors: void; identityProbeStatus: '401' | '403' | null }>({
-  identityProbeStatus: ['403', { option: true }],
-  browserErrors: [async ({ page, identityProbeStatus }, use) => {
+export const browserTest = test.extend<{ browserErrors: void; expectUnauthorized: boolean }>({
+  expectUnauthorized: [false, { option: true }],
+  browserErrors: [async ({ page, expectUnauthorized }, use) => {
     const errors: string[] = [];
     page.on('pageerror', (error) => errors.push(error.message));
     page.on('console', (message) => {
       if (message.type() !== 'error') return;
       const url = message.location().url;
       const status = /^Failed to load resource: the server responded with a status of (\d{3})\b/.exec(message.text())?.[1];
-      // Chromium reports the staff identity probe and the deliberate invalid-token probe as errors.
-      if (url === 'http://127.0.0.1:5173/api/v1/victim/complaints' && status === identityProbeStatus) return;
+      // Chromium logs the deliberate invalid-token request as a resource error.
+      if (expectUnauthorized && url === 'http://127.0.0.1:5173/api/v1/cases' && status === '401') return;
       errors.push(`${url} ${message.text()}`);
     });
     await use();

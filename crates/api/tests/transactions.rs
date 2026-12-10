@@ -2,7 +2,7 @@ mod investigation_support;
 
 use axum::{Router, http::StatusCode, response::Response};
 use investigation_support::{
-    INVESTIGATOR, REVIEWER, check_reviewer, create_case, fixture, get, json, request, upload,
+    INVESTIGATOR, check_membership, create_case, fixture, get, json, request, upload,
 };
 use serde_json::{Value, json};
 
@@ -109,16 +109,8 @@ async fn validates_inputs_and_keeps_cases_isolated() {
     let local = receipt(&observation(&app, &case, "receipt.txt").await);
     let foreign = receipt(&observation(&app, &other_case, "receipt.txt").await);
 
-    assert_eq!(
-        post(&app, &case, REVIEWER, &local).await.status(),
-        StatusCode::NOT_FOUND
-    );
     let empty = json!({"transactions": [], "open_exceptions": []});
-    check_reviewer(&app, &pool, &case, "transactions", &empty).await;
-    assert_eq!(
-        post(&app, &case, REVIEWER, &local).await.status(),
-        StatusCode::FORBIDDEN
-    );
+    check_membership(&app, &pool, &case, "transactions", &empty).await;
 
     let mut zero = local.clone();
     zero["amount_minor"] = json!(0);

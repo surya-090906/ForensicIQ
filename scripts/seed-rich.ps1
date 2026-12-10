@@ -15,12 +15,11 @@ function Invoke-SeedApi {
         [string]$Path,
         [string]$Method = 'Get',
         [hashtable]$Body,
-        [string]$Token = $env:FORENSICIQ_INVESTIGATOR_TOKEN,
         [string]$File,
         [string]$IdempotencyKey
     )
     $script:step = $StepName
-    $headers = @{ Authorization = "Bearer $Token" }
+    $headers = @{ Authorization = "Bearer $env:FORENSICIQ_INVESTIGATOR_TOKEN" }
     $request = @{
         Uri = "$Base$Path"
         Method = $Method
@@ -81,10 +80,8 @@ try {
         throw 'Base must be a loopback HTTP or HTTPS origin.'
     }
     $Base = $uri.GetLeftPart([System.UriPartial]::Authority)
-    $reviewerToken = $env:FORENSICIQ_REVIEWER_TOKEN
-    $victimToken = $env:FORENSICIQ_VICTIM_TOKEN
-    if (-not $env:FORENSICIQ_INVESTIGATOR_TOKEN -or -not $reviewerToken) {
-        throw 'Set FORENSICIQ_INVESTIGATOR_TOKEN and FORENSICIQ_REVIEWER_TOKEN.'
+    if (-not $env:FORENSICIQ_INVESTIGATOR_TOKEN) {
+        throw 'Set FORENSICIQ_INVESTIGATOR_TOKEN.'
     }
     $fixtureDir = Join-Path (Join-Path $PSScriptRoot '..') 'fixtures'
     $fixtureDir = Join-Path $fixtureDir 'synthetic'
@@ -100,10 +97,6 @@ try {
     try { $locked = $lock.WaitOne(0) } catch [System.Threading.AbandonedMutexException] { $locked = $true }
     if (-not $locked) { throw 'Another rich demo seed run is active.' }
 
-    $reviewerCases = Invoke-SeedApi 'Check reviewer access' '/api/v1/cases' -Token $reviewerToken
-    if ($victimToken) {
-        $complaints = (Invoke-SeedApi 'Check victim access' '/api/v1/victim/complaints' -Token $victimToken).items
-    }
     $cases = Invoke-SeedApi 'Find rich demo case' '/api/v1/cases'
     $case = Get-UniqueSeedRecord ($cases | Where-Object { $_.title -ceq $title -and $_.purpose -ceq $purpose }) $title
     if (-not $case) {
@@ -111,7 +104,6 @@ try {
     }
     $caseId = $case.id
     $casePath = "/api/v1/cases/$caseId"
-    $canReview = $caseId -in @($reviewerCases | ForEach-Object { $_.id })
 
     # A different key for each filename preserves both custody records for the copies.
     $evidence = @{}
@@ -161,13 +153,11 @@ try {
         }
         $paymentClaim.status = 'draft'
     }
-    if ($canReview) {
-        $bankClaim = $claims | Where-Object id -eq $seedClaims[2].id
-        foreach ($claim in @($paymentClaim, $bankClaim)) {
-            if ($claim.status -eq 'draft') {
-                $null = Invoke-SeedApi "Approve claim: $($claim.proposition)" "$casePath/claims/$($claim.id)/review" Post @{
-                    decision = 'approve'; reason = 'Checked that the cited synthetic records support the wording.'
-                } -Token $reviewerToken
+    $bankClaim = $claims | Where-Object id -eq $seedClaims[2].id
+    foreach ($claim in @($paymentClaim, $bankClaim)) {
+        if ($claim.status -eq 'draft') {
+            $null = Invoke-SeedApi "Approve claim: $($claim.proposition)" "$casePath/claims/$($claim.id)/review" Post @{
+                decision = 'approve'; reason = 'Checked that the cited synthetic records support the wording.'
             }
         }
     }
@@ -228,7 +218,7 @@ try {
         @{ data = @{ title = 'Confirm receipt and copy hashes'; detail = 'Priority: normal.' }; action = 'complete' }
         @{ data = @{ title = 'Request a third copy'; detail = 'Priority: low. Superseded by the custody comparison.' }; action = 'cancel' }
         @{ data = @{ title = 'Check the active hold'; detail = 'Priority: high. Confirm that the hold is still active.'; due_at = '2000-01-01T00:00:00Z'; assignee_id = 'demo-investigator' } }
-        @{ data = @{ title = 'Review the corrected receipt time'; detail = 'Priority: normal. Confirm the local time and offset.'; due_at = $future; assignee_id = 'demo-reviewer' } }
+        @{ data = @{ title = 'Review the corrected receipt time'; detail = 'Priority: normal. Confirm the local time and offset.'; due_at = $future; assignee_id = 'demo-investigator' } }
         @{ data = @{ title = 'Identify an independent receipt source'; detail = 'Priority: low. Record provenance for the next handover.' } }
     )
     foreach ($spec in $taskSpecs) {
@@ -260,32 +250,15 @@ try {
             $null = Invoke-SeedApi "Submit request: $($spec.name)" "$requestPath/submit" Post
             $request.status = 'pending_approval'
         }
-        if ($request.status -eq 'pending_approval' -and $canReview) {
+        if ($request.status -eq 'pending_approval') {
             $null = Invoke-SeedApi "Approve request: $($spec.name)" "$requestPath/decision" Post @{
                 decision = 'approve'; reason = 'Reviewed the fictional recipient and scope for the local mock exercise.'
-            } -Token $reviewerToken
+            }
             $request.status = 'approved'
         }
         if ($request.status -eq 'approved') {
             $null = Invoke-SeedApi "Mock-send request: $($spec.name)" "$requestPath/mock-send" Post
         }
-    }
-
-    $complaintCount = 0
-    if ($victimToken) {
-        $complaintPath = '/api/v1/victim/complaints'
-        $summary = "Synthetic training complaint for demo $caseId. Invented complainant Nila Venn reports a duplicated payment receipt."
-        $complaint = Get-UniqueSeedRecord ($complaints | Where-Object summary -ceq $summary) 'synthetic victim complaint'
-        if (-not $complaint) {
-            $complaint = Invoke-SeedApi 'Draft victim complaint' $complaintPath Post @{
-                language = 'en'; summary = $summary; incident_at_text = '2026-03-01 10:15 local time'
-                amount_minor = 7500000; currency = 'INR'
-            } -Token $victimToken
-        }
-        if ($complaint.status -eq 'draft') {
-            $null = Invoke-SeedApi 'Submit victim complaint' "$complaintPath/$($complaint.id)/submit" Post @{} -Token $victimToken
-        }
-        $complaintCount = 1
     }
 
     $receiptEvidenceId = $evidence['receipt.csv'].id
@@ -315,13 +288,10 @@ try {
     $requestItems = (Invoke-SeedApi 'Read final institution request counts' "$casePath/requests").items
     $mockSent = @($requestItems | Where-Object status -eq 'sent_mock').Count
     $totals = $handover.recovery.INR
-    if (-not $canReview) {
-        Write-Warning 'Reviewer is not assigned to this case. Rerun after assignment to approve claims and mock-send pending requests.'
-    }
     "Case ID: $caseId"
     "Evidence: $($manifest.items.Count). Unresolved authenticity checks: $(@($authenticity.items | Where-Object status -eq 'unresolved').Count)."
     "Claims: $($handover.claims.draft) draft, $($handover.claims.approved) approved, $($handover.claims.stale) stale."
-    "Transactions: $($transactions.Count). Tasks: $($taskSpecs.Count). Requests: $($requestItems.Count) ($mockSent mock-sent). Victim complaints: $complaintCount."
+    "Transactions: $($transactions.Count). Tasks: $($taskSpecs.Count). Requests: $($requestItems.Count) ($mockSent mock-sent)."
     "INR minor units: $($totals.refunded_minor) refunded, $($totals.held_minor) held, $($totals.outstanding_minor) outstanding, $($totals.unaccounted_minor) unaccounted."
     "Audit events: $($audit.events)."
 } catch {

@@ -17,4 +17,3 @@
 }
 .demo-tour .demo-actions + .demo-actions { margin-block-start: .75rem; }
 .auth-demo { margin-block-end: .75rem; }
-.auth-demo-roles { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem; margin-block: .5rem; }

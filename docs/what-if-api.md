@@ -1,7 +1,7 @@
 # What-if scenarios
 
 `POST /api/v1/cases/{id}/what-if` compares the case baseline with a hypothetical
-exclusion. Investigators and assigned reviewers can run it. Non-members receive
+exclusion. The investigator can run it. Non-members receive
 `404`. Responses use `Cache-Control: no-store`.
 
 ```json

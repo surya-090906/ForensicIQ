@@ -6,7 +6,6 @@ import { useLocale } from '../i18n/context';
 import type { Message } from '../i18n/messages';
 import { Dialog } from '../shell/Dialog';
 import { EmptyState, Feedback, LoadGate, useLoad } from '../ui';
-import type { DemoRole } from './Investigation';
 import { allowedRequestActions, requestActionLabels, requestOverdueLabel } from './requestLogic';
 import { localDueToRfc3339 } from './taskLogic';
 
@@ -45,8 +44,8 @@ function DemoNotice() {
   return <p className="assistant-notice"><strong>{t('requestDemo')}</strong></p>;
 }
 
-export function RequestsView({ token, caseId, role, setRole }: {
-  token: string; caseId: string; role: DemoRole; setRole: (role: DemoRole) => void;
+export function RequestsView({ token, caseId }: {
+  token: string; caseId: string;
 }) {
   const { t } = useLocale();
   const [selected, setSelected] = useState<string>();
@@ -115,15 +114,6 @@ export function RequestsView({ token, caseId, role, setRole }: {
   return <>
     <DemoNotice />
     <section className="panel">
-      <div className="field">
-        <label htmlFor="request-role">{t('role')}</label>
-        <select id="request-role" value={role} disabled={busy}
-          onChange={(event) => setRole(event.target.value as DemoRole)}>
-          <option value="">{t('roleUnknown')}</option>
-          <option value="investigator">{t('investigator')}</option>
-          <option value="reviewer">{t('reviewer')}</option>
-        </select>
-      </div>
       <LoadGate result={list} label={t('loading')} rows={3} retryLabel={t('retry')} onRetry={refresh}>
         {({ items }) => items.length ? <ul className="result-list">{items.map((item) => <li key={item.id} className="panel">
           <button type="button" className="secondary" aria-pressed={selected === item.id} disabled={busy}
@@ -135,13 +125,13 @@ export function RequestsView({ token, caseId, role, setRole }: {
     {(error || failure) && <Feedback>{error ? t(error) : failure}</Feedback>}
     {selected && <section className="panel">
       <LoadGate result={detail} label={t('loading')} rows={3} retryLabel={t('retry')} onRetry={refresh}>
-        {(item) => item?.id === selected && <RequestHistory key={item.id} item={item} role={role} busy={busy}
+        {(item) => item?.id === selected && <RequestHistory key={item.id} item={item} busy={busy}
           onAction={(input) => void mutate(async (signal) => {
             await transitionRequest(token, caseId, item.id, input, signal);
           })} />}
       </LoadGate>
     </section>}
-    {role === 'investigator' && list.status !== 'error' && <section className="panel">
+    {list.status !== 'error' && <section className="panel">
       <h2>{t('requestCreate')}</h2>
       <form onSubmit={create}>
         <div className="field"><label htmlFor="request-kind">{t('requestKind')}</label>
@@ -164,12 +154,12 @@ export function RequestsView({ token, caseId, role, setRole }: {
   </>;
 }
 
-function RequestHistory({ item, role, busy, onAction }: {
-  item: RequestDetail; role: DemoRole; busy: boolean; onAction: (input: RequestTransition) => void;
+function RequestHistory({ item, busy, onAction }: {
+  item: RequestDetail; busy: boolean; onAction: (input: RequestTransition) => void;
 }) {
   const { t, number } = useLocale();
   const [confirm, setConfirm] = useState(false);
-  const actions = allowedRequestActions(item, role);
+  const actions = allowedRequestActions(item);
   const review = actions.includes('approve');
   const noteAction = actions.includes('acknowledge') ? 'acknowledge' : actions.includes('response') ? 'response' : undefined;
 

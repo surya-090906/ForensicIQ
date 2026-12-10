@@ -36,9 +36,6 @@ pub(crate) async fn correct_observation(
     require_member(&state.pool, &case_id, &actor)
         .await
         .map_err(IntoResponse::into_response)?;
-    if !matches!(actor, Actor::Investigator) {
-        return Err(StatusCode::FORBIDDEN.into_response());
-    }
     let Json(input) = input.map_err(IntoResponse::into_response)?;
     if !(1..=10000).contains(&input.content.chars().count())
         || !(1..=500).contains(&input.reason.chars().count())

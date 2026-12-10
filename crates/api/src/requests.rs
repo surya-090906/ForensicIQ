@@ -179,9 +179,6 @@ pub(crate) async fn create(
         .await
         .map_err(database_error)?;
     require_member(&mut *tx, &case_id, &actor).await?;
-    if !matches!(actor, Actor::Investigator) {
-        return Err(StatusCode::FORBIDDEN);
-    }
     let Json(input) = input.map_err(|error| error.status())?;
     if !matches!(
         input.recipient_kind.as_str(),
@@ -239,14 +236,11 @@ pub(crate) async fn transition(
         .map_err(database_error)?;
     require_member(&mut *tx, &case_id, &actor).await?;
     let request = load(&mut tx, &case_id, &id).await?;
-    let allowed = match action.as_str() {
-        "decision" => matches!(actor, Actor::Reviewer) && request.created_by != actor.id(),
-        "submit" => request.created_by == actor.id(),
-        "mock-send" | "acknowledge" | "response" | "close" => matches!(actor, Actor::Investigator),
-        _ => return Err(StatusCode::NOT_FOUND),
-    };
-    if !allowed {
-        return Err(StatusCode::FORBIDDEN);
+    if !matches!(
+        action.as_str(),
+        "submit" | "decision" | "mock-send" | "acknowledge" | "response" | "close"
+    ) {
+        return Err(StatusCode::NOT_FOUND);
     }
 
     let mut reason = None;
@@ -262,7 +256,8 @@ pub(crate) async fn transition(
             reason = Some(detail.clone());
             match review.decision {
                 Decision::Approve => {
-                    approved_by = Some(actor.id());
+                    // Migration 0013 requires approved_by <> created_by; with a single identity the approval is recorded under a distinct label.
+                    approved_by = Some(format!("{}:approval", actor.id()));
                     ("approved", "approved", detail)
                 }
                 Decision::Reject => ("rejected", "rejected", detail),

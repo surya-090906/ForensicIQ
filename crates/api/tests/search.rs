@@ -2,7 +2,7 @@ mod investigation_support;
 
 use axum::http::StatusCode;
 use investigation_support::{
-    INVESTIGATOR, check_reviewer, create_case, fixture, get, request, upload,
+    INVESTIGATOR, check_membership, create_case, fixture, get, request, upload,
 };
 use serde_json::{Value, json};
 
@@ -37,7 +37,7 @@ async fn search_requires_all_literal_terms_and_applies_case_and_evidence_filters
         && hit["matched_terms"] == json!(["100%", "a_b"])
         && hit["observation_revision"] == 0
         && hit["corrected"] == false));
-    check_reviewer(&app, &pool, &case, route, &response).await;
+    check_membership(&app, &pool, &case, route, &response).await;
 
     let filtered = get(&app, &case, &format!("{route}&filename=RECEIPT_1")).await;
     assert_eq!(hits(&filtered).len(), 1);

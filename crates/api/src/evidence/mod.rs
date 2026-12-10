@@ -115,9 +115,6 @@ pub(crate) async fn ingest_evidence(
         .map_err(|_| StatusCode::NOT_FOUND)?
         .to_string();
     require_member(&state.pool, &case_id, &actor).await?;
-    if !matches!(actor, Actor::Investigator) {
-        return Err(StatusCode::FORBIDDEN.into());
-    }
 
     let filename = query.filename.trim();
     let format = format_from_filename(filename).map_err(|status| {
@@ -289,9 +286,6 @@ pub(crate) async fn require_member<'e>(
     case_id: &str,
     actor: &Actor,
 ) -> Result<(), StatusCode> {
-    if matches!(actor, Actor::Victim) {
-        return Err(StatusCode::NOT_FOUND);
-    }
     let found = sqlx::query_as::<_, (i64,)>(
         "SELECT 1 FROM cases c
          JOIN case_members m

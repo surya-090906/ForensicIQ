@@ -6,12 +6,11 @@ use axum::{
     http::{Request, StatusCode, header},
     response::Response,
 };
-use investigation_support::{check_reviewer, create_case, fixture, get, upload};
+use investigation_support::{check_membership, create_case, fixture, get, upload};
 use serde_json::{Value, json};
 use tower::ServiceExt;
 
 const INVESTIGATOR: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
-const REVIEWER: &str = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
 
 async fn post(app: &Router, case: &str, token: &str, body: &Value) -> Response {
     app.clone()
@@ -91,15 +90,7 @@ async fn creates_and_lists_draft_claims_in_case_order() {
     });
     let expected = json!(expected);
     assert_eq!(get(&app, &case, "claims").await, expected);
-    assert_eq!(
-        post(&app, &case, REVIEWER, &inference).await.status(),
-        StatusCode::NOT_FOUND
-    );
-    check_reviewer(&app, &pool, &case, "claims", &expected).await;
-    assert_eq!(
-        post(&app, &case, REVIEWER, &inference).await.status(),
-        StatusCode::FORBIDDEN
-    );
+    check_membership(&app, &pool, &case, "claims", &expected).await;
 }
 
 #[tokio::test]

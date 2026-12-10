@@ -90,9 +90,6 @@ pub(crate) async fn create_claim(
     require_member(&state.pool, &case_id, &actor)
         .await
         .map_err(IntoResponse::into_response)?;
-    if !matches!(actor, Actor::Investigator) {
-        return Err(StatusCode::FORBIDDEN.into_response());
-    }
     let Json(mut input) = input.map_err(IntoResponse::into_response)?;
     let proposition = input.proposition.trim();
     let invalid = || StatusCode::UNPROCESSABLE_ENTITY.into_response();
@@ -256,9 +253,6 @@ pub(crate) async fn review_claim(
     require_member(&state.pool, &case_id, &actor)
         .await
         .map_err(IntoResponse::into_response)?;
-    if !matches!(actor, Actor::Reviewer) {
-        return Err(StatusCode::FORBIDDEN.into_response());
-    }
     let claim_id = Uuid::parse_str(&claim_id)
         .map_err(|_| not_found())?
         .to_string();
@@ -269,23 +263,19 @@ pub(crate) async fn review_claim(
         .begin_with("BEGIN IMMEDIATE")
         .await
         .map_err(db_error)?;
-    let (kind, status, creator, reviewed_revisions) =
-        sqlx::query_as::<_, (String, String, String, Option<String>)>(
-            "SELECT kind, status, created_by, reviewed_revisions FROM claims
+    let (kind, status, reviewed_revisions) = sqlx::query_as::<_, (String, String, Option<String>)>(
+        "SELECT kind, status, reviewed_revisions FROM claims
              WHERE organization_id = ? AND case_id = ? AND id = ?",
-        )
-        .bind(DEMO_ORGANIZATION)
-        .bind(&case_id)
-        .bind(&claim_id)
-        .fetch_optional(&mut *transaction)
-        .await
-        .map_err(db_error)?
-        .ok_or_else(not_found)?;
-    if creator == actor.id() {
-        return Err(StatusCode::FORBIDDEN.into_response());
-    }
+    )
+    .bind(DEMO_ORGANIZATION)
+    .bind(&case_id)
+    .bind(&claim_id)
+    .fetch_optional(&mut *transaction)
+    .await
+    .map_err(db_error)?
+    .ok_or_else(not_found)?;
     let Json(input) = input.map_err(IntoResponse::into_response)?;
-    if !(1..=500).contains(&input.reason.chars().count()) {
+    if input.reason.trim().is_empty() || input.reason.chars().count() > 500 {
         return Err(StatusCode::UNPROCESSABLE_ENTITY.into_response());
     }
 
@@ -395,9 +385,6 @@ pub(crate) async fn revalidate_claim(
     require_member(&state.pool, &case_id, &actor)
         .await
         .map_err(IntoResponse::into_response)?;
-    if !matches!(actor, Actor::Investigator) {
-        return Err(StatusCode::FORBIDDEN.into_response());
-    }
     let claim_id = Uuid::parse_str(&claim_id)
         .map_err(|_| not_found())?
         .to_string();
@@ -418,7 +405,7 @@ pub(crate) async fn revalidate_claim(
     .map_err(db_error)?
     .ok_or_else(not_found)?;
     let Json(input) = input.map_err(IntoResponse::into_response)?;
-    if !(1..=500).contains(&input.reason.chars().count()) {
+    if input.reason.trim().is_empty() || input.reason.chars().count() > 500 {
         return Err(StatusCode::UNPROCESSABLE_ENTITY.into_response());
     }
     if status != "stale" {

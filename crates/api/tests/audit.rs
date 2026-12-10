@@ -6,7 +6,7 @@ use axum::{
     http::{Request, StatusCode, header},
 };
 use investigation_support::{
-    INVESTIGATOR, REVIEWER, check_reviewer, create_case, fixture, get, json, request,
+    INVESTIGATOR, check_membership, create_case, fixture, get, json, remove_membership, request,
 };
 use serde_json::{Value, json as value};
 use sha2::{Digest, Sha256};
@@ -84,11 +84,11 @@ async fn audit_records_every_mutation_and_skips_replays_and_failures() {
     let review = format!("{claims}/{claim_id}/review");
     let decision = value!({"decision": "approve", "reason": "Synthetic review note"});
     let page = get(&app, &case, "audit").await;
-    check_reviewer(&app, &pool, &case, "audit", &page).await;
+    check_membership(&app, &pool, &case, "audit", &page).await;
     post(
         &app,
         &review,
-        REVIEWER,
+        INVESTIGATOR,
         decision.clone(),
         StatusCode::NO_CONTENT,
     )
@@ -105,7 +105,7 @@ async fn audit_records_every_mutation_and_skips_replays_and_failures() {
         StatusCode::CREATED,
     )
     .await;
-    post(&app, &review, REVIEWER, decision, StatusCode::CONFLICT).await;
+    post(&app, &review, INVESTIGATOR, decision, StatusCode::CONFLICT).await;
     post(
         &app,
         &format!("{claims}/{claim_id}/revalidate"),
@@ -236,11 +236,7 @@ async fn audit_records_every_mutation_and_skips_replays_and_failures() {
     let mut previous_hash = "0".repeat(64);
     for (index, (event, (action, kind, id, detail))) in events.iter().zip(expected).enumerate() {
         let sequence = index + 1;
-        let actor = if action == "claim.reviewed" {
-            "demo-reviewer"
-        } else {
-            "demo-investigator"
-        };
+        let actor = "demo-investigator";
         assert_eq!(event["sequence"], sequence);
         assert_eq!(event["actor_id"], actor);
         assert_eq!(event["action"], action);
@@ -266,7 +262,14 @@ async fn audit_records_every_mutation_and_skips_replays_and_failures() {
     }
     let verified = value!({"valid": true, "events": events.len()});
     assert_eq!(get(&app, &case, "audit/verify").await, verified);
-    let response = request(&app, "GET", &format!("{base}/audit/verify"), REVIEWER, "").await;
+    let response = request(
+        &app,
+        "GET",
+        &format!("{base}/audit/verify"),
+        INVESTIGATOR,
+        "",
+    )
+    .await;
     assert_eq!(response.status(), StatusCode::OK);
     assert_eq!(json(response).await, verified);
 }
@@ -298,13 +301,14 @@ async fn audit_paginates_and_keeps_case_chains_independent() {
         get(&app, &second, "audit/verify").await,
         value!({"valid":true,"events":1})
     );
-    check_reviewer(&app, &pool, &second, "audit", &page).await;
+    check_membership(&app, &pool, &second, "audit", &page).await;
+    remove_membership(&pool, &first).await;
     for route in ["audit", "audit/verify"] {
         let response = request(
             &app,
             "GET",
             &format!("/api/v1/cases/{first}/{route}"),
-            REVIEWER,
+            INVESTIGATOR,
             "",
         )
         .await;
@@ -314,7 +318,7 @@ async fn audit_paginates_and_keeps_case_chains_independent() {
         let response = request(
             &app,
             "GET",
-            &format!("/api/v1/cases/{first}/audit?{query}"),
+            &format!("/api/v1/cases/{second}/audit?{query}"),
             INVESTIGATOR,
             "",
         )

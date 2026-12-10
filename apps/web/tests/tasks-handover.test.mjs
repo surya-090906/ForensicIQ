@@ -75,8 +75,8 @@ test('task requests use case-scoped URLs and preserve the dependency conflict fr
   const token = '0'.repeat(64);
   const signal = new AbortController().signal;
   const caseId = 'case/id';
-  const input = { title: 'Review receipt', due_at: '2026-12-10T12:30:00+05:30', assignee_id: 'demo-reviewer' };
-  await listTasks(token, caseId, { status: 'open', assignee: 'demo-reviewer' }, signal);
+  const input = { title: 'Review receipt', due_at: '2026-12-10T12:30:00+05:30', assignee_id: 'demo-investigator' };
+  await listTasks(token, caseId, { status: 'open', assignee: 'demo-investigator' }, signal);
   await createTask(token, caseId, input, signal);
   await assert.rejects(transitionTask(token, caseId, 'task/id', 'complete', signal),
     { status: 409, blockedBy: ['blocker'] });
@@ -84,7 +84,7 @@ test('task requests use case-scoped URLs and preserve the dependency conflict fr
   await getHandover(token, caseId, signal);
   const prefix = '/api/v1/cases/case%2Fid/';
   assert.deepEqual(fetch.mock.calls.map(({ arguments: [path, options] }) => [path, options.method, options.body]), [
-    [prefix + 'tasks?status=open&assignee=demo-reviewer', 'GET', undefined],
+    [prefix + 'tasks?status=open&assignee=demo-investigator', 'GET', undefined],
     [prefix + 'tasks', 'POST', JSON.stringify(input)],
     [prefix + 'tasks/task%2Fid/complete', 'POST', undefined],
     [prefix + 'tasks/task%2Fid/cancel', 'POST', undefined],

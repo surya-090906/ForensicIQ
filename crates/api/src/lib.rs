@@ -17,7 +17,6 @@ mod ask;
 mod audit;
 mod authenticity;
 mod claims;
-mod complaints;
 mod corrections;
 mod evidence;
 mod findings;
@@ -43,8 +42,6 @@ const MAX_EVIDENCE_BYTES: usize = 2 * 1024 * 1024;
 
 pub struct DemoCredentials {
     investigator: String,
-    reviewer: String,
-    victim: Option<String>,
 }
 
 fn valid_token(token: &str) -> bool {
@@ -52,29 +49,14 @@ fn valid_token(token: &str) -> bool {
 }
 
 impl DemoCredentials {
-    pub fn new(investigator: String, reviewer: String) -> io::Result<Self> {
-        if !valid_token(&investigator) || !valid_token(&reviewer) || investigator == reviewer {
+    pub fn new(investigator: String) -> io::Result<Self> {
+        if !valid_token(&investigator) {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
-                "configure two distinct 64-character hexadecimal demo tokens",
+                "configure a 64-character hexadecimal investigator token",
             ));
         }
-        Ok(Self {
-            investigator,
-            reviewer,
-            victim: None,
-        })
-    }
-
-    pub fn with_victim(mut self, token: String) -> io::Result<Self> {
-        if !valid_token(&token) || token == self.investigator || token == self.reviewer {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidInput,
-                "configure a distinct 64-character hexadecimal victim token",
-            ));
-        }
-        self.victim = Some(token);
-        Ok(self)
+        Ok(Self { investigator })
     }
 }
 
@@ -123,17 +105,11 @@ impl AppState {
 
 enum Actor {
     Investigator,
-    Reviewer,
-    Victim,
 }
 
 impl Actor {
     fn id(&self) -> &'static str {
-        match self {
-            Self::Investigator => "demo-investigator",
-            Self::Reviewer => "demo-reviewer",
-            Self::Victim => "demo-victim",
-        }
+        "demo-investigator"
     }
 }
 
@@ -162,17 +138,6 @@ impl FromRequestParts<AppState> for Actor {
 
         if bool::from(token.ct_eq(state.credentials.investigator.as_bytes())) {
             return Ok(Self::Investigator);
-        }
-        if bool::from(token.ct_eq(state.credentials.reviewer.as_bytes())) {
-            return Ok(Self::Reviewer);
-        }
-        if state
-            .credentials
-            .victim
-            .as_ref()
-            .is_some_and(|victim| bool::from(token.ct_eq(victim.as_bytes())))
-        {
-            return Ok(Self::Victim);
         }
         Err(unauthorized())
     }
@@ -310,30 +275,6 @@ pub fn app(state: AppState) -> Router {
             "/api/v1/cases/{id}/observations/{observation_id}/corrections",
             post(corrections::correct_observation).layer(DefaultBodyLimit::max(128 * 1024)),
         )
-        .route(
-            "/api/v1/victim/complaints",
-            get(complaints::list_own)
-                .post(complaints::create)
-                .layer(DefaultBodyLimit::max(32 * 1024)),
-        )
-        .route("/api/v1/victim/complaints/{id}", get(complaints::get))
-        .route(
-            "/api/v1/victim/complaints/{id}/submit",
-            post(complaints::submit).layer(DefaultBodyLimit::max(8 * 1024)),
-        )
-        .route("/api/v1/complaints", get(complaints::list_staff))
-        .route(
-            "/api/v1/complaints/{id}/open-case",
-            post(complaints::open_case),
-        )
-        .route(
-            "/api/v1/cases/{id}/updates",
-            post(complaints::create_update).layer(DefaultBodyLimit::max(8 * 1024)),
-        )
-        .route(
-            "/api/v1/cases/{id}/updates/{uid}/approve",
-            post(complaints::approve_update),
-        )
         .route_layer(middleware::from_fn(no_store))
         .route("/health/live", get(|| async { StatusCode::NO_CONTENT }))
         .with_state(state)
@@ -342,8 +283,6 @@ pub fn app(state: AppState) -> Router {
 async fn demo_session(State(state): State<AppState>) -> Json<serde_json::Value> {
     Json(serde_json::json!({
         "investigator_token": state.credentials.investigator,
-        "reviewer_token": state.credentials.reviewer,
-        "victim_token": state.credentials.victim,
     }))
 }
 
@@ -359,9 +298,6 @@ async fn list_cases(
     actor: Actor,
     State(state): State<AppState>,
 ) -> Result<Json<Vec<Case>>, StatusCode> {
-    if matches!(actor, Actor::Victim) {
-        return Err(StatusCode::FORBIDDEN);
-    }
     let cases = sqlx::query_as::<_, Case>(
         "SELECT c.id, c.title, c.purpose, c.created_at
          FROM cases c
@@ -382,9 +318,6 @@ async fn create_case(
     State(state): State<AppState>,
     Json(input): Json<CreateCase>,
 ) -> Result<(StatusCode, Json<Case>), StatusCode> {
-    if !matches!(actor, Actor::Investigator) {
-        return Err(StatusCode::FORBIDDEN);
-    }
     let title = input.title.trim();
     let purpose = input.purpose.trim();
     if title.is_empty()
@@ -397,9 +330,6 @@ async fn create_case(
 
     let mut transaction = state.pool.begin().await.map_err(database_error)?;
     let case = insert_case(&mut transaction, &actor, title, purpose).await?;
-    if state.demo_mode {
-        insert_case_member(&mut transaction, &case.id, &Actor::Reviewer).await?;
-    }
     transaction.commit().await.map_err(database_error)?;
     Ok((StatusCode::CREATED, Json(case)))
 }
@@ -447,9 +377,6 @@ async fn get_case(
     State(state): State<AppState>,
     Path(id): Path<String>,
 ) -> Result<Json<Case>, StatusCode> {
-    if matches!(actor, Actor::Victim) {
-        return Err(StatusCode::NOT_FOUND);
-    }
     let id = Uuid::parse_str(&id).map_err(|_| StatusCode::NOT_FOUND)?;
     sqlx::query_as::<_, Case>(
         "SELECT c.id, c.title, c.purpose, c.created_at

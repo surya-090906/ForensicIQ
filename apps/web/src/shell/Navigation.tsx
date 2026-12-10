@@ -6,10 +6,9 @@ import { Icon } from './Icon';
 import { ProductMark } from './BrandMarks';
 
 import { navigationGroups } from './navGroups';
-import type { NavigationRole } from './navGroups';
 
-export function Navigation({ page, caseId, role, collapsed = false, onToggle, onNavigate }: {
-  page: Page; caseId?: string; role: NavigationRole; collapsed?: boolean; onToggle: () => void; onNavigate?: () => void;
+export function Navigation({ page, caseId, collapsed = false, onToggle, onNavigate }: {
+  page: Page; caseId?: string; collapsed?: boolean; onToggle: () => void; onNavigate?: () => void;
 }) {
   const { t } = useLocale();
   const toggle = onNavigate ? 'close' : collapsed ? 'expand' : 'collapse';
@@ -31,8 +30,7 @@ export function Navigation({ page, caseId, role, collapsed = false, onToggle, on
   }
 
   function link(item: ShellPage) {
-    return <a href={href(item, caseId)} aria-current={page === item ? 'page'
-      : page === 'victimDetail' && item === 'victimList' ? 'location' : undefined}
+    return <a href={href(item, caseId)} aria-current={page === item ? 'page' : undefined}
       title={collapsed ? t(item) : undefined} aria-label={collapsed ? t(item) : undefined}
       onClick={(event: MouseEvent) => { if (!event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) onNavigate?.(); }}>
       <Icon name={item} /><span>{t(item)}</span>
@@ -47,8 +45,8 @@ export function Navigation({ page, caseId, role, collapsed = false, onToggle, on
         <Icon name={onNavigate ? 'close' : 'collapse'} />
       </button>
     </div>
-    {role !== 'victim' && link('home')}
-    {navigationGroups(role).map(([group, items]) => <div className="nav-group" key={group}>
+    {link('home')}
+    {navigationGroups().map(([group, items]) => <div className="nav-group" key={group}>
       <h2>{t(group)}</h2>
       <ul aria-label={t(group)}>{items.map((item) => <li key={item}>{link(item)}</li>)}</ul>
     </div>)}

@@ -124,9 +124,6 @@ pub(crate) async fn create_event(
     require_member(&state.pool, &case_id, &actor)
         .await
         .map_err(IntoResponse::into_response)?;
-    if !matches!(actor, Actor::Investigator) {
-        return Err(StatusCode::FORBIDDEN.into_response());
-    }
     let transaction_id = Uuid::parse_str(&transaction_id)
         .map_err(|_| not_found())?
         .to_string();

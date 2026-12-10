@@ -13,7 +13,6 @@ use sqlx::{
 use tower::ServiceExt;
 
 const INVESTIGATOR: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
-const REVIEWER: &str = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
 
 async fn demo_app_with_pool() -> (Router, SqlitePool) {
     let pool = SqlitePoolOptions::new()
@@ -26,7 +25,7 @@ async fn demo_app_with_pool() -> (Router, SqlitePool) {
         .await
         .unwrap();
     migrate(&pool).await.unwrap();
-    let credentials = DemoCredentials::new(INVESTIGATOR.into(), REVIEWER.into()).unwrap();
+    let credentials = DemoCredentials::new(INVESTIGATOR.into()).unwrap();
     (app(AppState::new(pool.clone(), credentials)), pool)
 }
 
@@ -92,13 +91,6 @@ async fn only_the_assigned_investigator_can_read_a_new_case() {
     );
     assert_eq!(json(initial).await, serde_json::json!([]));
 
-    assert_eq!(
-        send(&app, "POST", path, Some(REVIEWER), body)
-            .await
-            .status(),
-        StatusCode::FORBIDDEN
-    );
-
     let created = send(&app, "POST", path, Some(INVESTIGATOR), body).await;
     assert_eq!(created.status(), StatusCode::CREATED);
     assert_eq!(
@@ -116,13 +108,6 @@ async fn only_the_assigned_investigator_can_read_a_new_case() {
     );
     assert_eq!(json(assigned).await, serde_json::json!([&case]));
 
-    let unassigned = send(&app, "GET", path, Some(REVIEWER), "").await;
-    assert_eq!(unassigned.status(), StatusCode::OK);
-    assert_eq!(
-        unassigned.headers().get(header::CACHE_CONTROL).unwrap(),
-        "no-store"
-    );
-    assert_eq!(json(unassigned).await, serde_json::json!([]));
     let case_path = format!("{path}/{}", case["id"].as_str().unwrap());
 
     let found = send(&app, "GET", &case_path, Some(INVESTIGATOR), "").await;
@@ -132,12 +117,6 @@ async fn only_the_assigned_investigator_can_read_a_new_case() {
         "no-store"
     );
     assert_eq!(json(found).await, case);
-    assert_eq!(
-        send(&app, "GET", &case_path, Some(REVIEWER), "")
-            .await
-            .status(),
-        StatusCode::NOT_FOUND
-    );
     assert_eq!(
         send(&app, "GET", &case_path, None, "").await.status(),
         StatusCode::UNAUTHORIZED
@@ -152,36 +131,28 @@ async fn case_list_is_scoped_to_actor_and_organization_and_has_stable_order() {
             ('forensiciq-demo', 'a', 'Earlier', 'Synthetic', '2025-01-01T00:00:00.000Z'),
             ('forensiciq-demo', 'b', 'First tie', 'Synthetic', '2025-01-02T00:00:00.000Z'),
             ('forensiciq-demo', 'c', 'Second tie', 'Synthetic', '2025-01-02T00:00:00.000Z'),
-            ('forensiciq-demo', 'd', 'Reviewer case', 'Synthetic', '2025-01-03T00:00:00.000Z'),
+            ('forensiciq-demo', 'd', 'Unassigned case', 'Synthetic', '2025-01-03T00:00:00.000Z'),
             ('other-org', 'd', 'Foreign case', 'Synthetic', '2025-01-03T00:00:00.000Z');
          INSERT INTO case_members (organization_id, case_id, actor_id) VALUES
             ('forensiciq-demo', 'a', 'demo-investigator'),
             ('forensiciq-demo', 'b', 'demo-investigator'),
             ('forensiciq-demo', 'c', 'demo-investigator'),
-            ('forensiciq-demo', 'd', 'demo-reviewer'),
             ('other-org', 'd', 'demo-investigator');",
     )
     .execute(&pool)
     .await
     .unwrap();
 
-    let investigator_order = &["c", "b", "a"][..];
-    let reviewer_order = &["d"][..];
-    for (token, expected) in [
-        (INVESTIGATOR, investigator_order),
-        (REVIEWER, reviewer_order),
-    ] {
-        let listed = send(&app, "GET", "/api/v1/cases", Some(token), "").await;
-        assert_eq!(listed.status(), StatusCode::OK);
-        let cases = json(listed).await;
-        let ids: Vec<_> = cases
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|case| case["id"].as_str().unwrap())
-            .collect();
-        assert_eq!(ids.as_slice(), expected);
-    }
+    let listed = send(&app, "GET", "/api/v1/cases", Some(INVESTIGATOR), "").await;
+    assert_eq!(listed.status(), StatusCode::OK);
+    let cases = json(listed).await;
+    let ids: Vec<_> = cases
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|case| case["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(ids, ["c", "b", "a"]);
 }
 
 #[tokio::test]

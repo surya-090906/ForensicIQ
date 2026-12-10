@@ -116,8 +116,6 @@
 .capability-card svg { width: 42px; height: 42px; fill: none; stroke: var(--accent); stroke-width: 1.4; }
 .capability-card h3, .workflow-steps h3 { margin: 1.1rem 0 .65rem; font-size: clamp(1.6rem, 2.8vw, 2.55rem); }
 .capability-card p { max-width: 35ch; }
-.capability-links { display: flex; gap: .25rem 1rem; flex-wrap: wrap; margin-top: .5rem; }
-.capability-links a { display: inline-flex; align-items: center; min-height: 44px; overflow-wrap: anywhere; }
 
 .landing-workflow { border-top: 1px solid var(--paper-rule); }
 .workflow-route { display: block; width: 100%; height: clamp(3.5rem, 12vw, 7rem); margin-top: 1.5rem; }

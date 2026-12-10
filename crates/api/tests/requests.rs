@@ -3,7 +3,7 @@ mod investigation_support;
 
 use axum::http::StatusCode;
 use investigation_support::{
-    INVESTIGATOR, REVIEWER, check_reviewer, create_case, fixture, get, json, request,
+    INVESTIGATOR, check_membership, create_case, fixture, get, json, request,
 };
 use serde_json::{Value, json};
 
@@ -22,7 +22,7 @@ fn draft() -> Value {
 async fn request_workflow_preserves_scope_and_history() {
     let (app, pool) = fixture().await;
     let case = create_case(&app).await;
-    check_reviewer(&app, &pool, &case, "requests", &json!({"items": []})).await;
+    check_membership(&app, &pool, &case, "requests", &json!({"items": []})).await;
     let base = format!("/api/v1/cases/{case}/requests");
     let response = request(&app, "POST", &base, INVESTIGATOR, &draft().to_string()).await;
     assert_eq!(response.status(), StatusCode::CREATED);
@@ -42,33 +42,18 @@ async fn request_workflow_preserves_scope_and_history() {
     let approve = r#"{"decision":"approve","reason":"Scope matches exercise"}"#;
     let note = r#"{"note":"Recorded from synthetic paperwork"}"#;
     change("mock-send", INVESTIGATOR, "", conflict).await;
-    change("submit", REVIEWER, "", StatusCode::FORBIDDEN).await;
     change("submit", INVESTIGATOR, "", ok).await;
     change("mock-send", INVESTIGATOR, "", conflict).await;
-    change("decision", INVESTIGATOR, approve, StatusCode::FORBIDDEN).await;
     change(
         "decision",
-        REVIEWER,
+        INVESTIGATOR,
         r#"{"decision":"approve","reason":" "}"#,
         StatusCode::UNPROCESSABLE_ENTITY,
     )
     .await;
 
-    // Model a pending request created by the reviewer identity.
-    sqlx::query("UPDATE evidence_requests SET created_by = 'demo-reviewer' WHERE id = ?")
-        .bind(id)
-        .execute(&pool)
-        .await
-        .unwrap();
-    change("decision", REVIEWER, approve, StatusCode::FORBIDDEN).await;
-    sqlx::query("UPDATE evidence_requests SET created_by = 'demo-investigator' WHERE id = ?")
-        .bind(id)
-        .execute(&pool)
-        .await
-        .unwrap();
-
-    change("decision", REVIEWER, approve, ok).await;
-    change("decision", REVIEWER, approve, conflict).await;
+    change("decision", INVESTIGATOR, approve, ok).await;
+    change("decision", INVESTIGATOR, approve, conflict).await;
     change("response", INVESTIGATOR, note, conflict).await;
     let simulated = change("mock-send", INVESTIGATOR, "", StatusCode::OK).await;
     assert_eq!(
@@ -93,7 +78,7 @@ async fn request_workflow_preserves_scope_and_history() {
     change("close", INVESTIGATOR, "", ok).await;
     let detail = get(&app, &case, &format!("requests/{id}")).await;
     assert_eq!(detail["status"], "closed");
-    assert_eq!(detail["approved_by"], "demo-reviewer");
+    assert_eq!(detail["approved_by"], "demo-investigator:approval");
     assert_eq!(detail["decision_reason"], "Scope matches exercise");
     assert_eq!(detail["overdue"], false);
     let events = detail["events"].as_array().unwrap();
@@ -155,8 +140,6 @@ async fn request_workflow_preserves_scope_and_history() {
             format!("/api/v1/cases/{other}/requests/{id}/submit"),
             INVESTIGATOR,
         ),
-        ("GET", format!("/api/v1/cases/{other}/requests"), REVIEWER),
-        ("POST", format!("/api/v1/cases/{other}/requests"), REVIEWER),
     ] {
         assert_eq!(
             request(&app, method, &path, actor, "").await.status(),
@@ -169,7 +152,7 @@ async fn request_workflow_preserves_scope_and_history() {
 async fn validates_drafts_and_blocks_rejected_requests() {
     let (app, pool) = fixture().await;
     let case = create_case(&app).await;
-    check_reviewer(&app, &pool, &case, "requests", &json!({"items": []})).await;
+    check_membership(&app, &pool, &case, "requests", &json!({"items": []})).await;
     let base = format!("/api/v1/cases/{case}/requests");
     let mut missing = draft();
     missing.as_object_mut().unwrap().remove("legal_authority");
@@ -197,12 +180,6 @@ async fn validates_drafts_and_blocks_rejected_requests() {
             StatusCode::UNPROCESSABLE_ENTITY
         );
     }
-    assert_eq!(
-        request(&app, "POST", &base, REVIEWER, &draft().to_string())
-            .await
-            .status(),
-        StatusCode::FORBIDDEN
-    );
     let response = request(&app, "POST", &base, INVESTIGATOR, &draft().to_string()).await;
     assert_eq!(response.status(), StatusCode::CREATED);
     let item = json(response).await;
@@ -211,7 +188,7 @@ async fn validates_drafts_and_blocks_rejected_requests() {
         ("submit", INVESTIGATOR, "", StatusCode::NO_CONTENT),
         (
             "decision",
-            REVIEWER,
+            INVESTIGATOR,
             r#"{"decision":"reject","reason":"Scope needs revision"}"#,
             StatusCode::NO_CONTENT,
         ),

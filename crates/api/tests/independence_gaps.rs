@@ -5,8 +5,8 @@ use axum::{
     http::{StatusCode, header},
 };
 use investigation_support::{
-    INVESTIGATOR, REVIEWER, check_reviewer, create_case, fixture, get, json as response_json,
-    request, upload,
+    INVESTIGATOR, check_membership, create_case, fixture, get, json as response_json, request,
+    upload,
 };
 use serde_json::{Value, json};
 
@@ -122,14 +122,8 @@ async fn duplicate_bytes_share_a_group_and_distinct_linked_bytes_clear_the_gaps(
     assert_eq!(gaps["gaps"][0]["subject_id"], original_claim["id"]);
     assert_eq!(gaps["gaps"][1]["subject_id"], posted["id"]);
     let gaps_path = format!("/api/v1/cases/{case}/gaps");
-    assert_eq!(
-        request(&app, "GET", &gaps_path, REVIEWER, "")
-            .await
-            .status(),
-        StatusCode::NOT_FOUND
-    );
-    check_reviewer(&app, &pool, &case, "independence", &independence).await;
-    let response = request(&app, "GET", &gaps_path, REVIEWER, "").await;
+    check_membership(&app, &pool, &case, "independence", &independence).await;
+    let response = request(&app, "GET", &gaps_path, INVESTIGATOR, "").await;
     assert_eq!(response.status(), StatusCode::OK);
     assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
     assert_eq!(response_json(response).await, gaps);

@@ -5,14 +5,13 @@ type Step = (signal: AbortSignal) => Promise<void | 'skipped'>;
 type Evidence = Awaited<ReturnType<typeof api.getEvidence>>;
 
 export function runDemo(session: api.DemoSession) {
-  const { investigator_token: token, reviewer_token: reviewer, victim_token: victim } = session;
+  const { investigator_token: token } = session;
   const steps: Step[] = [async (signal) => {
     const current = await api.getDemoSession(signal);
-    if (current.investigator_token !== token || current.reviewer_token !== reviewer || current.victim_token !== victim) {
-      throw new Error('The API demo accounts changed. Reconnect with Use demo account.');
+    if (current.investigator_token !== token) {
+      throw new Error('The demo investigator token changed. Reconnect with Use demo account.');
     }
-    await api.listCases(reviewer, signal);
-    if (victim) await api.listVictimComplaints(victim, signal);
+    await api.listCases(token, signal);
   }];
   let firstCase: { id: string; evidenceId?: string; excludedEvidenceId?: string } | undefined;
 
@@ -98,7 +97,7 @@ export function runDemo(session: api.DemoSession) {
             await api.revalidateClaim(token, caseId, claim.id, 'Checked the clarified receipt against the synthetic bank statement.', signal);
           }
           if (claim.status !== 'approved') {
-            await api.reviewClaim(reviewer, caseId, claim.id, 'approve',
+            await api.reviewClaim(token, caseId, claim.id, 'approve',
               'Checked that the cited synthetic records support the wording.', signal);
           }
         }
@@ -150,7 +149,7 @@ export function runDemo(session: api.DemoSession) {
           { input: { title: 'Check the active hold', detail: 'Confirm that the hold is still active.',
             due_at: '2000-01-01T00:00:00Z', assignee_id: 'demo-investigator' } },
           { input: { title: 'Review the corrected receipt time', detail: 'Confirm the local time and offset.',
-            due_at: future, assignee_id: 'demo-reviewer' } },
+            due_at: future, assignee_id: 'demo-investigator' } },
           { input: { title: 'Identify an independent receipt source', detail: 'Record provenance for the next handover.' } },
         ];
         for (const { input, action } of specs) {
@@ -174,22 +173,13 @@ export function runDemo(session: api.DemoSession) {
             await api.transitionRequest(token, caseId, request.id, { action: 'submit' }, signal);
           }
           if (request.status === 'draft' || request.status === 'pending_approval') {
-            await api.transitionRequest(reviewer, caseId, request.id, { action: 'decision', decision: 'approve',
+            await api.transitionRequest(token, caseId, request.id, { action: 'decision', decision: 'approve',
               reason: 'Reviewed the fictional recipient and scope for the local mock exercise.' }, signal);
           }
           if (['draft', 'pending_approval', 'approved'].includes(request.status)) {
             await api.transitionRequest(token, caseId, request.id, { action: 'mock-send' }, signal);
           }
         }
-      },
-      async complaint(signal) {
-        if (!victim || scenario !== scenarios[0]) return 'skipped';
-        const { items } = await api.listVictimComplaints(victim, signal);
-        const summary = `Synthetic training complaint for demo ${caseId}. Invented complainant ${scenario.name} reports a duplicated payment receipt.`;
-        const complaint = items.find((item) => item.summary === summary)
-          ?? await api.createComplaint(victim, { language: 'en', summary, incident_at_text: '2026-03-01 10:15 local time',
-            amount_minor: 7500000n, currency: 'INR' }, signal);
-        if (complaint.status === 'draft') await api.submitComplaint(victim, complaint.id, '', signal);
       },
       async verify(signal) {
         const receipt = file('receipt.csv').id;

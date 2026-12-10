@@ -2,7 +2,7 @@ mod investigation_support;
 
 use axum::{Router, http::StatusCode, response::Response};
 use investigation_support::{
-    INVESTIGATOR, REVIEWER, check_reviewer, create_case, fixture, get, json, request, upload,
+    INVESTIGATOR, check_membership, create_case, fixture, get, json, request, upload,
 };
 use serde_json::{Value, json};
 
@@ -194,19 +194,7 @@ async fn scopes_reads_writes_and_reversal_targets() {
     let other = apply(&app, &case, &local_other, event("hold", 1)).await;
     let expected = get(&app, &case, "recovery").await;
 
-    assert_eq!(
-        post(&app, &case, &id, REVIEWER, event("refund", 1))
-            .await
-            .status(),
-        StatusCode::NOT_FOUND
-    );
-    check_reviewer(&app, &pool, &case, "recovery", &expected).await;
-    assert_eq!(
-        post(&app, &case, &id, REVIEWER, event("refund", 1))
-            .await
-            .status(),
-        StatusCode::FORBIDDEN
-    );
+    check_membership(&app, &pool, &case, "recovery", &expected).await;
     assert_eq!(
         post(&app, &case, &foreign_id, INVESTIGATOR, event("refund", 1))
             .await

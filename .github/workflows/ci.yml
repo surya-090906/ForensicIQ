@@ -45,7 +45,6 @@ jobs:
       - name: Start the API
         run: |
           echo "FORENSICIQ_INVESTIGATOR_TOKEN=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
-          echo "FORENSICIQ_REVIEWER_TOKEN=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
       - name: Run the demo against it
         run: |
           ./target/debug/forensiciq-api > api.log 2>&1 &
@@ -73,14 +72,12 @@ jobs:
         working-directory: apps/web
       - run: npx playwright install --with-deps chromium
         working-directory: apps/web
-      - name: Configure demo tokens
+      - name: Configure investigator token
         run: |
-          for role in INVESTIGATOR REVIEWER VICTIM; do
-            token=$(openssl rand -hex 32)
-            echo "::add-mask::$token"
-            echo "FORENSICIQ_${role}_TOKEN=$token" >> "$GITHUB_ENV"
-            echo "E2E_${role}_TOKEN=$token" >> "$GITHUB_ENV"
-          done
+          token=$(openssl rand -hex 32)
+          echo "::add-mask::$token"
+          echo "FORENSICIQ_INVESTIGATOR_TOKEN=$token" >> "$GITHUB_ENV"
+          echo "E2E_INVESTIGATOR_TOKEN=$token" >> "$GITHUB_ENV"
       - name: Run browser tests against the API
         env:
           FORENSICIQ_MODEL_PROVIDER: none

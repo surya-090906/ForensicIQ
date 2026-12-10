@@ -28,10 +28,10 @@ The product is built around a few rules that the code enforces rather than merel
 | --- | --- |
 | A shared identifier is a **lead** | Two records sharing a phone or IP are flagged, never merged into one person. |
 | **Unknown stays unknown** | A timestamp without an offset keeps `utc: null`; it is never ordered against known times. |
-| The model **drafts**, humans and rules **decide** | The optional model adapter produces cited drafts with a deterministic fallback; approval needs a reviewer. |
+| The model **drafts**, the investigator **decides** | The optional model adapter produces cited drafts with a deterministic fallback. The investigator explicitly approves claims with a recorded reason. |
 | **Hold is not recovery** | Held funds stay outstanding; only refunds count as recovered. |
 | Identical bytes are **not independent evidence** | Byte-identical copies are one record with two custody events. |
-| Nothing is filed for you | Institution requests are simulated; victims are pointed to **1930** and **cybercrime.gov.in**. |
+| Nothing is filed for you | Institution requests are simulated. The application makes no official filings. |
 
 > **Scope:** synthetic demonstration data only. Demo bearer tokens are not production identity, results are not accuracy metrics, and nothing here is legal advice or a court-admissibility certification. Section 63 BSA output is a drafting aid, never an issued certificate.
 
@@ -41,11 +41,10 @@ The product is built around a few rules that the code enforces rather than merel
 | --- | --- | --- |
 | Evidence passport | Original bytes, SHA-256, custody events, locator-backed observations | `docs/engineering-plan.md` |
 | Investigation | Typed lookup, tiered matches, source-linked graph, timeline with unknown offsets, findings, case search | `docs/investigation-api.md`, `docs/matches-api.md`, `docs/search-api.md`, `docs/timeline-semantics.md` |
-| Claims and review | Source-linked claims, corrections that stale dependents, reviewer gate, revalidation | `docs/claims-api.md` |
+| Claims and review | Source-linked claims, corrections that stale dependents, explicit investigator approval, revalidation | `docs/claims-api.md` |
 | Money | Canonical transactions (a duplicate receipt does not duplicate loss), recovery tracker | `docs/transactions-api.md`, `docs/recovery-api.md` |
 | Trust | Hash-chained audit trail, verified manifest, independence and gap rules, authenticity review, read-only what-if | `docs/audit-trail.md`, `docs/manifest-certificate.md`, `docs/independence-gaps-api.md`, `docs/authenticity-api.md`, `docs/what-if-api.md` |
 | Operations | Tasks with deadlines, handover package, institution requests (mock send) | `docs/tasks-handover-api.md`, `docs/institution-requests-api.md` |
-| Victim portal | Guided complaint intake; reviewer-approved updates only | `docs/victim-portal-api.md` |
 | Assistant | Cited drafts from a local or opt-in hosted model, deterministic fallback; 8-language UI and browser voice | `docs/model-adapter.md` |
 | Dashboard | Interactive report: KPI cards, cross-filtering charts, drill-down, CSV export, print view | `apps/web/src/dashboard` |
 
@@ -60,8 +59,8 @@ flowchart LR
   end
 
   subgraph API["Rust API: axum 0.8, tokio"]
-    AUTH["Actor extractor: Investigator, Reviewer, Victim"]
-    CORE["Domain modules: evidence, claims, corrections, transactions, recovery, audit, tasks, requests, complaints"]
+    AUTH["Actor: Investigator"]
+    CORE["Domain modules: evidence, claims, corrections, transactions, recovery, audit, tasks, requests"]
     VIEW["Read models: timeline, graph, findings, gaps, search"]
     ASK["Ask / model adapter"]
   end
@@ -120,7 +119,6 @@ erDiagram
   CASE ||--o{ AUDIT_EVENT : "hash-chained"
   CASE ||--o{ TASK : tracks
   CASE ||--o{ EVIDENCE_REQUEST : "mock send"
-  CASE ||--o{ COMPLAINT : "victim intake"
 ```
 
 Design commitments that follow from the model:
@@ -128,7 +126,7 @@ Design commitments that follow from the model:
 - **Composite same-case foreign keys** keep every dependent row inside its own organization and case.
 - **Immutable revisions.** A correction adds a revision; old outputs stay reproducible, and claims citing a superseded revision turn *stale*.
 - **Integer minor units** for all money. Allocation conservation is tested before totals are shown.
-- **Deny-by-default roles.** Investigator, Reviewer (assigned cases only) and an optional Victim actor. Non-members get `404`, not `403`, so existence is not leaked.
+- **Case-scoped access.** The investigator can access assigned cases. Requests for unassigned cases return `404`.
 - **Idempotent ingest.** Replaying an `Idempotency-Key` returns the original result; the same key with different bytes is a `409`.
 
 ### Claim lifecycle
@@ -136,14 +134,14 @@ Design commitments that follow from the model:
 ```mermaid
 stateDiagram-v2
   [*] --> Draft: investigator cites observations
-  Draft --> Approved: assigned reviewer approves
-  Draft --> Rejected: reviewer rejects
+  Draft --> Approved: investigator approves with a reason
+  Draft --> Draft: investigator rejects with a reason
   Approved --> Stale: a cited source is corrected
   Draft --> Stale: a cited source is corrected
   Stale --> Draft: revalidated against the new revision
 ```
 
-Approval re-checks the exact dependency versions inside the same write transaction, so a reviewer can never approve a claim whose source changed a moment earlier.
+Approval rechecks dependency versions in the same write transaction and blocks stale claims until revalidation.
 
 ## End-to-end workflow
 
@@ -154,7 +152,6 @@ sequenceDiagram
   participant W as Web workspace
   participant A as Rust API
   participant S as SQLite + evidence store
-  actor Rev as Reviewer
 
   Inv->>W: Upload receipt, copy, statement, chat note
   W->>A: POST /cases/{id}/evidence (Idempotency-Key)
@@ -163,11 +160,11 @@ sequenceDiagram
   W->>A: GET graph, timeline, findings
   A-->>W: Leads only (shared identifiers, unknown offsets)
   Inv->>W: Draft a claim citing observations
-  Rev->>W: Review and approve
+  Inv->>W: Approve with a reason
   Inv->>W: Correct a source observation
   A->>S: New revision and stale marks (one transaction)
   A-->>W: Dependent claims show Stale
-  Rev->>W: Revalidate, then approve
+  Inv->>W: Revalidate, then approve with a reason
   W->>A: Manifest and section 63 DRAFT
   A->>S: Hash-chained audit events
 ```
@@ -177,9 +174,8 @@ sequenceDiagram
 > Windows machines without the MSVC C++ build tools can build the API in Docker; see *Run without MSVC* below.
 
 ```powershell
-# 1. API (synthetic demo, loopback only). Tokens must be two different 64-char hex strings.
+# 1. API (synthetic demo, loopback only). The investigator token must be a 64-character hex string.
 $env:FORENSICIQ_INVESTIGATOR_TOKEN = '<64 hex chars>'
-$env:FORENSICIQ_REVIEWER_TOKEN     = '<a different 64 hex chars>'
 cargo run --locked -p forensiciq-api          # http://127.0.0.1:3000
 
 # 2. Web workspace
@@ -194,7 +190,7 @@ Open the printed URL. A plain `/` shows the landing page; `/#/` opens the worksp
 
 ```powershell
 docker run -d --name fiq-api -p 127.0.0.1:3000:3001 -v "${PWD}:/src" -w /src `
-  -e FORENSICIQ_INVESTIGATOR_TOKEN=<hex> -e FORENSICIQ_REVIEWER_TOKEN=<hex> `
+  -e FORENSICIQ_INVESTIGATOR_TOKEN=<hex> `
   rust:1.97.1 bash -c "apt-get update -qq && apt-get install -y -qq socat && cargo build --release --locked && (socat TCP-LISTEN:3001,fork,bind=0.0.0.0 TCP:127.0.0.1:3000 &) && exec target/release/forensiciq-api"
 ```
 
@@ -270,7 +266,6 @@ function New-DemoToken {
 }
 
 $env:FORENSICIQ_INVESTIGATOR_TOKEN = New-DemoToken
-$env:FORENSICIQ_REVIEWER_TOKEN = New-DemoToken
 $api = Start-Job -ArgumentList (Get-Location).Path -ScriptBlock {
     param($repository)
     Set-Location -LiteralPath $repository
@@ -291,10 +286,8 @@ Invoke-RestMethod http://127.0.0.1:3000/api/v1/cases -Headers $headers
 Invoke-RestMethod "http://127.0.0.1:3000/api/v1/cases/$($case.id)" -Headers $headers
 ```
 
-The investigator can create, list, and read assigned cases. The second demo identity
-cannot create cases or read unassigned cases, and receives an empty assigned list.
-This build is for synthetic data only; its local bearer credentials are a development
-stand-in for user accounts.
+The investigator can create cases and list or read cases assigned to that identity.
+Use the local bearer token with synthetic data only.
 
 ## Ingest synthetic evidence
 
@@ -322,8 +315,7 @@ upload with the same `Idempotency-Key` returns the first result, while a new key
 with identical bytes creates a separate evidence item and custody event.
 
 Originals are written under `data/evidence` or `FORENSICIQ_EVIDENCE_DIR`; both stay
-outside Git. The reviewer identity can read evidence for assigned cases but cannot
-ingest it. Use synthetic files only.
+outside Git. Use synthetic files only.
 
 ## Investigation views
 
@@ -354,8 +346,7 @@ npm run dev
 Open the local URL printed by Vite. Vite proxies `/api` to `http://127.0.0.1:3000`.
 Paste `$env:FORENSICIQ_INVESTIGATOR_TOKEN` from the API terminal into the workspace;
 it stays in memory until disconnect or reload. Create fictional cases and select an
-assigned case to inspect its purpose, creation date, and ID. The reviewer token sees
-only cases assigned to that identity and cannot create cases.
+assigned case to inspect its purpose, creation date, and ID.
 
 For local client checks, run `npm run typecheck` and `npm run build` from `apps/web`.
 The production build writes to `apps/web/dist`. Serve it from the same origin as
