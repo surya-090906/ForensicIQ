@@ -1,4 +1,4 @@
-import type { SearchResults } from '../api';
+import type { GlobalSearchHit, SearchResults } from '../api';
 
 function foldAscii(text: string) {
   return text.replace(/[A-Z]/g, (letter) => letter.toLowerCase());
@@ -35,4 +35,13 @@ export function mergeSearchPages(previous: SearchResults | null, next: SearchRes
     identifier_matches: mergeRows(previous?.identifier_matches ?? [], next.identifier_matches, (row) => row.id),
     next_cursor: next.next_cursor,
   };
+}
+export function groupSearchHits(hits: readonly GlobalSearchHit[]) {
+  const groups = new Map<string, { caseId: string; title: string; hits: GlobalSearchHit[] }>();
+  for (const hit of hits) {
+    const group = groups.get(hit.case_id);
+    if (group) group.hits.push(hit);
+    else groups.set(hit.case_id, { caseId: hit.case_id, title: hit.case_title, hits: [hit] });
+  }
+  return Array.from(groups.values());
 }

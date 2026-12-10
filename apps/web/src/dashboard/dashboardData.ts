@@ -1,5 +1,5 @@
 import { getAuthenticity, getClaims, getFindings, getGaps, getHandover, getIdentifiers, getManifest, getMatches, getRecovery, getTimeline, getTransactions, listEvidence, listRequests, listTasks } from '../api';
-import { useLoad } from '../ui';
+import { useVisiblePoll } from '../useVisiblePoll';
 
 export async function loadDashboard(token: string, caseId: string, signal: AbortSignal) {
   // Let React's development effect probe cancel before starting the shared requests.
@@ -20,5 +20,5 @@ export async function loadDashboard(token: string, caseId: string, signal: Abort
 export type DashboardData = Awaited<ReturnType<typeof loadDashboard>>;
 
 export function useDashboardData(token: string, caseId: string, revision: number) {
-  return useLoad((signal) => loadDashboard(token, caseId, signal), [token, caseId, revision]);
+  return useVisiblePoll((signal) => loadDashboard(token, caseId, signal), [token, caseId, revision], 10_000).result;
 }

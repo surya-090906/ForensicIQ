@@ -23,6 +23,7 @@ mod findings;
 mod gaps;
 mod graph;
 mod handover;
+mod imports;
 mod independence;
 mod manifest;
 mod matches;
@@ -67,6 +68,7 @@ pub struct AppState {
     demo_mode: bool,
     store: Arc<dyn EvidenceStore>,
     model: Option<Arc<dyn model::ModelProvider>>,
+    imports: Option<Arc<imports::Importer>>,
 }
 
 impl AppState {
@@ -89,7 +91,20 @@ impl AppState {
             demo_mode: false,
             store,
             model: None,
+            imports: None,
         }
+    }
+
+    /// Start periodic folder import on the current Tokio runtime.
+    pub fn with_auto_import(
+        mut self,
+        dirs: Vec<std::path::PathBuf>,
+        interval: std::time::Duration,
+    ) -> Self {
+        if !dirs.is_empty() {
+            self.imports = Some(imports::Importer::start(self.clone(), dirs, interval));
+        }
+        self
     }
 
     pub fn with_demo_mode(mut self, enabled: bool) -> Self {
@@ -225,6 +240,10 @@ pub fn app(state: AppState) -> Router {
             get(evidence::identifiers::list_identifiers),
         )
         .route("/api/v1/cases/{id}/search", get(evidence::search::search))
+        .route("/api/v1/search", get(evidence::search::global))
+        .route("/api/v1/imports", get(imports::list))
+        .route("/api/v1/imports/scan", post(imports::trigger))
+        .route("/api/v1/imports/{id}/retry", post(imports::retry))
         .route("/api/v1/cases/{id}/graph", get(graph::get_graph))
         .route(
             "/api/v1/cases/{id}/timeline",

@@ -47,6 +47,33 @@ export interface SearchResults {
   next_cursor: string | null;
 }
 
+export type GlobalSearchHit = Omit<SearchHit, 'observation_revision' | 'corrected'> & {
+  case_id: string;
+  case_title: string;
+};
+
+export type ImportStatus = 'ingested' | 'failed' | 'skipped' | 'pending';
+
+export interface ImportFile {
+  id: string;
+  path: string;
+  status: ImportStatus;
+  reason: string | null;
+  evidence_id: string | null;
+  case_id: string | null;
+  attempts: number;
+  updated_at: string;
+}
+
+export interface ImportsSnapshot {
+  enabled: boolean;
+  dirs: string[];
+  last_scan_at: string | null;
+  scanning: boolean;
+  counts: Record<ImportStatus, number>;
+  files: ImportFile[];
+}
+
 export interface SearchQuery {
   q: string;
   evidence_id?: string;
@@ -338,6 +365,7 @@ async function request<T>(
   path: string, token: string, signal: AbortSignal, input?: object | string | Blob, method = input ? 'POST' : 'GET',
   acceptedConflict = false,
   upload?: { mediaType: string; key: string },
+  noResponseBody = false,
 ): Promise<T> {
   const normalizedToken = normalizeToken(token);
   let headers: Headers;
@@ -398,7 +426,7 @@ async function request<T>(
     throw new ApiError(message, response.status, blockedBy);
   }
 
-  if (response.status === 204) return undefined as T;
+  if (response.status === 204 || noResponseBody) return undefined as T;
   try {
     return JSON.parse(await response.text(), (key, value: unknown, context?: { source?: string }) => {
       if (!key.endsWith('_minor') || typeof value !== 'number') return value;
@@ -414,6 +442,24 @@ async function request<T>(
 
 export function listCases(token: string, signal: AbortSignal) {
   return request<CaseRecord[]>(casesPath, token, signal);
+}
+
+const importsPath = '/api/v1/imports';
+
+export function listImports(token: string, signal: AbortSignal) {
+  return request<ImportsSnapshot>(importsPath, token, signal);
+}
+
+export function startImportScan(token: string, signal: AbortSignal) {
+  return request<void>(`${importsPath}/scan`, token, signal, undefined, 'POST', false, undefined, true);
+}
+
+export function retryImport(token: string, id: string, signal: AbortSignal) {
+  return request<void>(`${importsPath}/${encodeURIComponent(id)}/retry`, token, signal, undefined, 'POST', false, undefined, true);
+}
+
+export function searchAllCases(token: string, query: string, signal: AbortSignal) {
+  return request<{ hits: GlobalSearchHit[] }>(`/api/v1/search?${new URLSearchParams({ q: query })}`, token, signal);
 }
 
 export function getCase(token: string, id: string, signal: AbortSignal) {

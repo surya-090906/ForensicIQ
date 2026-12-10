@@ -1,13 +1,14 @@
 import { lazy, StrictMode, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
-import { listCases, normalizeToken } from './api';
+import { ApiError, getDemoSession, listCases, normalizeToken } from './api';
 import type { DemoSession } from './api';
 import { DemoRunner } from './demo/DemoRunner';
 import type { DemoCase } from './demo/DemoRunner';
 import { DemoTour } from './demo/DemoTour';
 import { Locale, localeTools, useLocale } from './i18n/context';
 import { isLanguage, languages, translator } from './i18n/messages';
+import { usePublicLocale } from './i18n/publicMessages';
 import { Dialog } from './shell/Dialog';
 import { AssistantMark, ProductMark } from './shell/BrandMarks';
 import { Icon } from './shell/Icon';
@@ -16,9 +17,10 @@ import { navigationPages } from './shell/navGroups';
 import { Palette } from './shell/Palette';
 import { clearPreferences, preferenceKeys, readPreference, readSidebar, saveSidebar, themes, writePreference } from './shell/preferences';
 import type { Preferences } from './shell/preferences';
-import { casePages, href, isPublicPage, parseHash, searchHref, sourceHref, whatIfHref } from './shell/routes';
+import { casePages, globalSearchHref, href, isPublicPage, parseHash, sourceHref, whatIfHref } from './shell/routes';
 import type { Page, Route, ShellPage } from './shell/routes';
 import { ErrorState, LoadingSkeleton, useLoad } from './ui';
+import { useVisiblePoll } from './useVisiblePoll';
 import './styles.css';
 import './shell/shell.css';
 import './demo/demo.css';
@@ -42,6 +44,8 @@ const CaseInvestigation = lazy(() => import('./views/Investigation').then((modul
 const TasksView = lazy(() => import('./views/Tasks').then((module) => ({ default: module.TasksView })));
 const RequestsView = lazy(() => import('./views/Requests').then((module) => ({ default: module.RequestsView })));
 const SearchView = lazy(() => import('./views/Search').then((module) => ({ default: module.SearchView })));
+const GlobalSearch = lazy(() => import('./views/GlobalSearch'));
+const Imports = lazy(() => import('./views/Imports'));
 
 const english = translator('en');
 const defaults: Preferences = { language: 'en', theme: 'light', voice: true, speech: '' };
@@ -63,6 +67,7 @@ function App() {
   const [hash, setHash] = useState(() => window.location.hash);
   const [credential, setCredential] = useState('');
   const [demo, setDemo] = useState<DemoSession>();
+  const [demoMode, setDemoMode] = useState<boolean>();
   const [playDemo, setPlayDemo] = useState(false);
   useEffect(() => {
     const onHash = () => {
@@ -90,14 +95,18 @@ function App() {
   const requestedRoute = parseHash(hash);
   const { page } = requestedRoute;
   return <Locale.Provider value={locale}>
-    {isPublicPage(page) ?
+    {page === 'auto' ? <AutoConnect onDemoMode={setDemoMode} onConnect={(session, caseId) => {
+      setDemo(session);
+      setCredential(session.investigator_token);
+      window.location.hash = caseId ? href('home', caseId) : href('imports');
+    }} /> : isPublicPage(page) ?
       <Suspense fallback={<p role="status">{locale.t('loading')}</p>}>
         {page === 'welcome' ? <Welcome onLanguage={(value) => changePreference('language', value)} onPlayDemo={() => {
           setPlayDemo(true);
-          window.location.hash = href('signin');
+          window.location.hash = href('auto');
         }} /> :
           <Auth key={page} page={page} onLanguage={(value) => changePreference('language', value)}
-            demo={demo} playDemo={playDemo}
+            demo={demo}
             onConnect={(token, session) => {
               const matched = session?.investigator_token === token ? session : undefined;
               setDemo(matched);
@@ -107,7 +116,7 @@ function App() {
       </Suspense> :
       <Shell preferences={preferences} changePreference={changePreference} resetPreferences={() => setPreferences(defaults)}
         hash={hash} requestedRoute={{ ...requestedRoute, page }} credential={credential}
-        demo={demo} playDemo={playDemo} clearPlayDemo={() => setPlayDemo(false)}
+        demo={demo} demoMode={demo ? true : demoMode} playDemo={playDemo} clearPlayDemo={() => setPlayDemo(false)}
         setCredential={(token) => {
           if (!token) { setDemo(undefined); setPlayDemo(false); }
           setCredential(token);
@@ -115,13 +124,49 @@ function App() {
   </Locale.Provider>;
 }
 
+function AutoConnect({ onConnect, onDemoMode }: {
+  onConnect: (session: DemoSession, caseId?: string) => void;
+  onDemoMode: (enabled: boolean) => void;
+}) {
+  const { t } = useLocale();
+  const { t: publicText } = usePublicLocale();
+  const [attempt, setAttempt] = useState(0);
+  const connection = useLoad(async (signal) => {
+    await Promise.resolve();
+    signal.throwIfAborted();
+    const session = await getDemoSession(signal).catch((failure: unknown) => {
+      if (!signal.aborted && failure instanceof ApiError && failure.status === 404) {
+        onDemoMode(false);
+        throw new Error(publicText('demoDisabled'));
+      }
+      throw failure;
+    });
+    signal.throwIfAborted();
+    onDemoMode(true);
+    const cases = await listCases(session.investigator_token, signal);
+    const latest = cases.reduce<(typeof cases)[number] | undefined>((current, record) =>
+      !current || Date.parse(record.created_at) > Date.parse(current.created_at) ? record : current, undefined);
+    if (!signal.aborted && parseHash(window.location.hash).page === 'auto') onConnect(session, latest?.id);
+  }, [attempt]);
+
+  return <main id="main-content">
+    <h1>{t('auto')}</h1>
+    {connection.status === 'error'
+      ? <ErrorState message={connection.message}
+        retryLabel={t('retry')} onRetry={() => setAttempt((value) => value + 1)} />
+      : <LoadingSkeleton label={t('connecting')} rows={2} />}
+    <p><a href={href('signin')}>{publicText('signin')}</a></p>
+  </main>;
+}
+
 function Shell({ preferences, changePreference, resetPreferences, hash, requestedRoute, credential, setCredential,
-  demo, playDemo, clearPlayDemo }: {
+  demo, demoMode, playDemo, clearPlayDemo }: {
   hash: string;
   requestedRoute: Route & { page: ShellPage };
   credential: string;
   setCredential: (value: string) => void;
   demo?: DemoSession;
+  demoMode?: boolean;
   playDemo: boolean;
   clearPlayDemo: () => void;
   preferences: Preferences;
@@ -146,14 +191,14 @@ function Shell({ preferences, changePreference, resetPreferences, hash, requeste
   const route = requestedRoute;
   const [validatedCredential, setValidatedCredential] = useState('');
   const token = credential === validatedCredential ? credential : '';
-  const caseId = token ? route.caseId ?? lastCase : undefined;
   const casePage = casePages.find((page) => page === route.page);
-  const cases = useLoad(async (signal) => {
-    if (!credential) return [];
+  const { result: cases } = useVisiblePoll(async (signal) => {
     const records = await listCases(credential, signal);
     if (!signal.aborted) setValidatedCredential(credential);
     return records;
-  }, [credential, reload, connectionRetry]);
+  }, [credential, reload, connectionRetry], 10_000, Boolean(credential));
+  const soleCase = cases.status === 'ready' && cases.value.length === 1 ? cases.value[0]?.id : undefined;
+  const caseId = token ? route.caseId ?? (route.page === 'home' ? soleCase ?? lastCase : lastCase ?? soleCase) : undefined;
   const selected = cases.status === 'ready' ? cases.value.find((record) => record.id === caseId) : undefined;
   const assistantRoute = route.page === 'assistant';
   const assistantVisible = assistantRoute || assistant;
@@ -180,8 +225,10 @@ function Shell({ preferences, changePreference, resetPreferences, hash, requeste
   }, []);
 
   useEffect(() => {
-    if (token && route.caseId) setLastCase(route.caseId);
-  }, [token, route.caseId]);
+    if (!token) return;
+    if (route.caseId) setLastCase(route.caseId);
+    else if (route.page === 'home' && soleCase) setLastCase(soleCase);
+  }, [token, route.caseId, route.page, soleCase]);
 
   const previousHash = useRef(hash);
   useEffect(() => {
@@ -263,15 +310,15 @@ function Shell({ preferences, changePreference, resetPreferences, hash, requeste
           {selected && <><a href={href('cases', caseId)}>{selected.title}</a><span aria-hidden="true"> / </span></>}
           <span>{t(route.page)}</span>
         </div>
-        {caseId && <form className="top-search" role="search" aria-label={t('search')} onSubmit={(event) => {
+        {token && <form className="top-search" role="search" aria-label={t('globalSearch')} onSubmit={(event) => {
           event.preventDefault();
           const query = String(new FormData(event.currentTarget).get('q') ?? '').trim();
           if (!query) return;
-          const target = searchHref(caseId, query);
+          const target = globalSearchHref(query);
           if (window.location.hash === target) setSearchVersion((version) => version + 1);
           else window.location.hash = target;
         }}>
-          <input type="search" name="q" aria-label={t('searchEvidence')} placeholder={t('searchEvidence')}
+          <input type="search" name="q" aria-label={t('globalSearch')} placeholder={t('globalSearch')}
             autoComplete="off" spellCheck={false} required />
           <button className="secondary icon-control" aria-label={t('search')}><Icon name="search" /></button>
         </form>}
@@ -312,7 +359,12 @@ function Shell({ preferences, changePreference, resetPreferences, hash, requeste
           {route.page === 'cases' && token && <Cases token={token} cases={cases} selection={caseId}
             refresh={() => setReload((version) => version + 1)} onDisconnect={disconnect}
             onSelect={(id) => { setLastCase(id); window.location.hash = href('cases', id); }} />}
-          {route.page === 'home' && token && (caseId ? <Dashboard key={caseId} token={token} caseId={caseId} /> : pickCase)}
+          {route.page === 'home' && token && (caseId ? <Dashboard key={caseId} token={token} caseId={caseId} />
+            : cases.status === 'loading' ? loadingView : pickCase)}
+          {route.page === 'imports' && token && <Imports key={token} token={token} demo={demoMode}
+            caseCount={cases.status === 'ready' ? cases.value.length : undefined} />}
+          {route.page === 'globalSearch' && token && <GlobalSearch
+            key={JSON.stringify([route.query, searchVersion])} token={token} query={route.query} />}
           {route.page === 'settings' && <SettingsView preferences={preferences} onChange={changePreference} onClear={() => {
             if (!clearPreferences()) return false;
             resetPreferences();

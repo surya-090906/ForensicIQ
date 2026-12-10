@@ -156,3 +156,42 @@ async fn search_validates_parameters_and_returns_exact_identifiers() {
         );
     }
 }
+
+#[tokio::test]
+async fn global_search_uses_the_same_rules_and_respects_membership() {
+    let (app, pool) = fixture().await;
+    let first = create_case(&app).await;
+    let second = create_case(&app).await;
+    let outside = create_case(&app).await;
+    upload(&app, &first, "first.txt", "Paid 100% A_B").await;
+    upload(&app, &second, "second.txt", "PAID 100% a_b").await;
+    upload(&app, &second, "nonmatch.txt", "Paid 1000 A_B").await;
+    upload(&app, &outside, "outside.txt", "Paid 100% A_B").await;
+    investigation_support::remove_membership(&pool, &outside).await;
+
+    let response = request(&app, "GET", "/api/v1/search?q=100%25+a_b", INVESTIGATOR, "").await;
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(
+        response.headers()[axum::http::header::CACHE_CONTROL],
+        "no-store"
+    );
+    let result = investigation_support::json(response).await;
+    let hits = hits(&result);
+    assert_eq!(hits.len(), 2);
+    for case_id in [&first, &second] {
+        assert!(
+            hits.iter()
+                .any(|hit| hit["case_id"].as_str() == Some(case_id.as_str())
+                    && hit["case_title"] == "Synthetic case"
+                    && hit["matched_terms"] == json!(["100%", "a_b"]))
+        );
+    }
+
+    for path in [
+        "/api/v1/search?q=+",
+        &format!("/api/v1/search?q={}", "a".repeat(201)),
+    ] {
+        let response = request(&app, "GET", path, INVESTIGATOR, "").await;
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    }
+}

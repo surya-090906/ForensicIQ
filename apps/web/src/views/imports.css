@@ -1,0 +1,19 @@
+.imports-view { display: grid; gap: 1rem; min-width: 0; }
+.imports-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem; }
+.imports-toolbar p { margin: 0; }
+.imports-config { padding-inline-start: 1.25rem; }
+.imports-view code { overflow-wrap: anywhere; }
+.imports-details { display: grid; grid-template-columns: fit-content(40%) minmax(0, 1fr); gap: .5rem 1rem; }
+.imports-details dt, .imports-counts dt { color: var(--ink-secondary); }
+.imports-details dd, .imports-counts dd { margin: 0; overflow-wrap: anywhere; }
+.imports-details ul { list-style: none; margin: 0; padding: 0; }
+.imports-counts { display: flex; flex-wrap: wrap; gap: .75rem 2rem; border-block-start: 1px solid var(--border); padding-block-start: .75rem; }
+.imports-counts dd { font-weight: 650; font-variant-numeric: tabular-nums; }
+.imports-table { overflow: auto; }
+.imports-table table { width: 100%; border-collapse: collapse; }
+.imports-table th, .imports-table td { padding: .6rem; border-block-end: 1px solid var(--border); text-align: start; }
+.imports-table tbody th { min-width: 10rem; overflow-wrap: anywhere; }
+.imports-table td:nth-child(3) { min-width: 10rem; overflow-wrap: anywhere; }
+.imports-table td:nth-child(4) { font-variant-numeric: tabular-nums; }
+.imports-diagnostics summary { cursor: pointer; font-weight: 650; }
+.imports-diagnostics li + li, .imports-config li + li { margin-block-start: .5rem; }

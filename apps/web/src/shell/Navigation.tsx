@@ -29,7 +29,7 @@ export function Navigation({ page, caseId, collapsed = false, onToggle, onNaviga
       : (index + step + links.length) % links.length]?.focus();
   }
 
-  function link(item: ShellPage) {
+  function link(item: Exclude<ShellPage, 'auto' | 'globalSearch'>) {
     return <a href={href(item, caseId)} aria-current={page === item ? 'page' : undefined}
       title={collapsed ? t(item) : undefined} aria-label={collapsed ? t(item) : undefined}
       onClick={(event: MouseEvent) => { if (!event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) onNavigate?.(); }}>

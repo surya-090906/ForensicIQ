@@ -9,11 +9,10 @@ import type { LanguageProps } from './PublicParts';
 
 type Connect = (token: string, session?: DemoSession) => void;
 
-export default function Auth({ page, onConnect, onLanguage, demo, playDemo }: LanguageProps & {
+export default function Auth({ page, onConnect, onLanguage, demo }: LanguageProps & {
   page: 'signin' | 'signup';
   onConnect: Connect;
   demo?: DemoSession;
-  playDemo: boolean;
 }) {
   const { t } = usePublicLocale();
   const heading = useRef<HTMLHeadingElement>(null);
@@ -35,7 +34,7 @@ export default function Auth({ page, onConnect, onLanguage, demo, playDemo }: La
           <a className="public-text-link" href={href('welcome')}>{t('productTour')}</a>
         </div>
         <div className="auth-content">
-          {signingIn ? <SignIn onConnect={onConnect} demo={demo} playDemo={playDemo} /> : <RequestAccess />}
+          {signingIn ? <SignIn onConnect={onConnect} demo={demo} /> : <RequestAccess />}
         </div>
       </div>
       {!signingIn && <section className="auth-local" aria-labelledby="local-demo-title">
@@ -51,7 +50,7 @@ export default function Auth({ page, onConnect, onLanguage, demo, playDemo }: La
   </div>;
 }
 
-function SignIn({ onConnect, demo, playDemo }: { onConnect: Connect; demo?: DemoSession; playDemo: boolean }) {
+function SignIn({ onConnect, demo }: { onConnect: Connect; demo?: DemoSession }) {
   const { t } = usePublicLocale();
   const [visible, setVisible] = useState(false);
   const [error, setError] = useState<'tokenInvalid' | 'authFailed'>();
@@ -60,12 +59,6 @@ function SignIn({ onConnect, demo, playDemo }: { onConnect: Connect; demo?: Demo
   const field = useRef<HTMLInputElement>(null);
   const pending = useRef<AbortController | null>(null);
   useEffect(() => () => pending.current?.abort(), []);
-
-  useEffect(() => {
-    if (!playDemo) return;
-    const timer = window.setTimeout(() => void connect(true), 0);
-    return () => window.clearTimeout(timer);
-  }, [playDemo]);
 
   async function connect(useDemo = false) {
     if (pending.current) return;

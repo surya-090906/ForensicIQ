@@ -6,7 +6,7 @@ export function isPublicPage(page: string): page is PublicPage {
   return page === 'welcome' || page === 'signin' || page === 'signup';
 }
 
-export type ShellPage = CasePage | 'home' | 'cases' | 'assistant' | 'playbooks' | 'settings';
+export type ShellPage = CasePage | 'home' | 'cases' | 'assistant' | 'playbooks' | 'settings' | 'imports' | 'auto' | 'globalSearch';
 export type Page = ShellPage | PublicPage;
 export type Route = { page: Page; caseId?: string; evidenceId?: string; observationId?: string; subjectId?: string; query?: string };
 
@@ -21,6 +21,9 @@ export function parseHash(hash: string): Route {
     const segments = match[1].replace(/\/$/, '').split('/').map(decodeURIComponent);
     if (segments.some((segment) => !segment) || segments.length > 4) return { page: 'home' };
     const [scope, caseId, view, evidenceId] = segments;
+    if (!caseId && scope === 'search') {
+      return { page: 'globalSearch', query: new URLSearchParams(match[2]).get('q') ?? undefined };
+    }
     if (scope === 'cases' && caseId) {
       if (!view) return { page: 'cases', caseId };
       const page = casePages.find((item) => item === view);
@@ -39,7 +42,7 @@ export function parseHash(hash: string): Route {
         return evidenceId ? { page, caseId, evidenceId, observationId } : { page, caseId };
       }
     }
-    if (!caseId && !view && (isPublicPage(scope) || scope === 'cases' || scope === 'assistant' || scope === 'playbooks' || scope === 'settings')) {
+    if (!caseId && !view && (isPublicPage(scope) || scope === 'cases' || scope === 'assistant' || scope === 'playbooks' || scope === 'settings' || scope === 'imports' || scope === 'auto')) {
       return { page: scope };
     }
   } catch {
@@ -49,6 +52,7 @@ export function parseHash(hash: string): Route {
 }
 
 export function href(page: Page, caseId?: string): string {
+  if (page === 'globalSearch') return '#/search';
   if (page === 'home') return caseId ? `#/?${new URLSearchParams({ case: caseId })}` : '#/';
   if (page === 'cases') return caseId ? `#/cases/${encodeURIComponent(caseId)}` : '#/cases';
   if (casePages.some((item) => item === page)) {
@@ -72,4 +76,8 @@ export function subjectHref(page: 'claims' | 'ledger', caseId: string, subjectId
 
 export function searchHref(caseId: string, query: string): string {
   return `${href('search', caseId)}?${new URLSearchParams({ q: query })}`;
+}
+
+export function globalSearchHref(query: string): string {
+  return `${href('globalSearch')}?${new URLSearchParams({ q: query })}`;
 }

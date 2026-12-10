@@ -1,4 +1,4 @@
-use std::{env, error::Error, sync::Arc};
+use std::{env, error::Error, path::PathBuf, sync::Arc, time::Duration};
 
 use forensiciq_api::model::OpenAiCompatible;
 use forensiciq_api::{AppState, DemoCredentials, FsEvidenceStore, app, migrate};
@@ -28,6 +28,19 @@ async fn main() -> Result<(), Box<dyn Error>> {
         state = state.with_model_provider(Arc::new(provider));
     }
     let listener = tokio::net::TcpListener::bind("127.0.0.1:3000").await?;
+    let dirs = env::var("FORENSICIQ_IMPORT_DIRS").unwrap_or_default();
+    let dirs = dirs
+        .split(';')
+        .map(str::trim)
+        .filter(|dir| !dir.is_empty())
+        .map(PathBuf::from)
+        .collect();
+    let interval = env::var("FORENSICIQ_IMPORT_INTERVAL_SECS")
+        .ok()
+        .and_then(|value| value.trim().parse::<u64>().ok())
+        .filter(|seconds| *seconds > 0)
+        .unwrap_or(10);
+    state = state.with_auto_import(dirs, Duration::from_secs(interval));
     println!("ForensicIQ synthetic demo listening on http://127.0.0.1:3000");
     axum::serve(listener, app(state)).await?;
     Ok(())

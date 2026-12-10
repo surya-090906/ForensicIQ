@@ -34,13 +34,13 @@ const MAX_LISTED_EVIDENCE: i64 = 200;
 
 #[derive(Serialize, sqlx::FromRow)]
 pub(crate) struct Evidence {
-    id: String,
+    pub(crate) id: String,
     filename: String,
     media_type: String,
     size_bytes: i64,
     sha256: String,
-    parse_status: String,
-    parse_detail: Option<String>,
+    pub(crate) parse_status: String,
+    pub(crate) parse_detail: Option<String>,
     ingested_by: String,
     created_at: String,
     observation_count: i64,
@@ -88,6 +88,7 @@ struct NewEvidence<'a> {
     parse_detail: Option<String>,
     drafts: Vec<parse::Draft>,
     idempotency_key: Option<&'a str>,
+    replace_failed: bool,
 }
 
 enum PersistError {
@@ -117,28 +118,56 @@ pub(crate) async fn ingest_evidence(
         .to_string();
     require_member(&state.pool, &case_id, &actor).await?;
 
-    let filename = query.filename.trim();
-    let format = format_from_filename(filename).map_err(|status| {
-        (
-            status,
-            "Use a valid filename ending in .csv, .tsv, .txt, .log, .md, .json, .pdf, .png, .jpg, or .jpeg",
-        )
-    })?;
-    let idempotency_key = idempotency_key(&headers)?;
+    ingest(
+        &state,
+        &actor,
+        &case_id,
+        query.filename.trim(),
+        body,
+        IngestKey::Header(&headers),
+    )
+    .await
+}
+
+pub(crate) enum IngestKey<'a> {
+    Header(&'a HeaderMap),
+    Auto { file_id: &'a str, key: &'a str },
+}
+
+pub(crate) async fn ingest(
+    state: &AppState,
+    actor: &Actor,
+    case_id: &str,
+    filename: &str,
+    body: Bytes,
+    key: IngestKey<'_>,
+) -> Result<(StatusCode, Json<Evidence>), axum::response::ErrorResponse> {
+    let format = validate_filename(filename)?;
+    let auto = matches!(key, IngestKey::Auto { .. });
+    let key = match key {
+        IngestKey::Header(headers) => idempotency_key(headers)?,
+        // Reserve a namespace that cannot be sent in an upload header.
+        IngestKey::Auto { file_id, key } => Some(format!("\0{file_id}:{key}")),
+    };
+    let idempotency_key = key.as_deref();
     if body.is_empty() && !matches!(format, Format::Image(_)) {
         return Err(StatusCode::UNPROCESSABLE_ENTITY.into());
     }
     let sha256 = hex::encode(Sha256::digest(&body));
 
-    if let Some(key) = &idempotency_key
+    let mut replace_failed = false;
+    if let Some(key) = idempotency_key
         && let Some((stored_case, evidence_id, stored_filename, stored_sha256)) =
             find_idempotent(&state.pool, key).await?
     {
         if stored_case != case_id || stored_filename != filename || stored_sha256 != sha256 {
             return Err(StatusCode::CONFLICT.into());
         }
-        let evidence = load_evidence(&state.pool, &case_id, &evidence_id).await?;
-        return Ok((StatusCode::OK, Json(evidence)));
+        let evidence = load_evidence(&state.pool, case_id, &evidence_id).await?;
+        replace_failed = auto && evidence.parse_status == "failed";
+        if !replace_failed {
+            return Ok((StatusCode::OK, Json(evidence)));
+        }
     }
 
     let (parse_status, parse_detail, drafts) = if let Format::Image(image) = format {
@@ -179,7 +208,7 @@ pub(crate) async fn ingest_evidence(
 
     let new = NewEvidence {
         id: &evidence_id,
-        case_id: &case_id,
+        case_id,
         filename,
         format,
         body: &body,
@@ -188,14 +217,15 @@ pub(crate) async fn ingest_evidence(
         parse_status,
         parse_detail,
         drafts,
-        idempotency_key: idempotency_key.as_deref(),
+        idempotency_key,
+        replace_failed,
     };
 
-    match persist(&state.pool, &actor, &new).await {
+    match persist(&state.pool, actor, &new).await {
         Ok(evidence) => Ok((StatusCode::CREATED, Json(evidence))),
         Err(PersistError::IdempotencyConflict) => {
             let _ = state.store.delete(storage_key.clone()).await;
-            let Some(key) = idempotency_key.as_deref() else {
+            let Some(key) = idempotency_key else {
                 return Err(StatusCode::INTERNAL_SERVER_ERROR.into());
             };
             let Some((stored_case, evidence_id, stored_filename, stored_sha256)) =
@@ -206,7 +236,7 @@ pub(crate) async fn ingest_evidence(
             if stored_case != case_id || stored_filename != filename || stored_sha256 != sha256 {
                 return Err(StatusCode::CONFLICT.into());
             }
-            let evidence = load_evidence(&state.pool, &case_id, &evidence_id).await?;
+            let evidence = load_evidence(&state.pool, case_id, &evidence_id).await?;
             Ok((StatusCode::OK, Json(evidence)))
         }
         Err(PersistError::Audit(status)) => {
@@ -425,6 +455,24 @@ async fn persist(
     }
 
     if let Some(key) = new.idempotency_key {
+        if new.replace_failed {
+            sqlx::query(
+                "DELETE FROM ingest_requests
+                 WHERE organization_id = ? AND idempotency_key = ?
+                   AND EXISTS (
+                       SELECT 1 FROM evidence e
+                       WHERE (e.organization_id, e.case_id, e.id) =
+                             (ingest_requests.organization_id, ingest_requests.case_id,
+                              ingest_requests.evidence_id)
+                         AND e.parse_status = 'failed'
+                   )",
+            )
+            .bind(DEMO_ORGANIZATION)
+            .bind(key)
+            .execute(&mut *transaction)
+            .await
+            .map_err(|_| PersistError::Database)?;
+        }
         let inserted = sqlx::query(
             "INSERT INTO ingest_requests
                 (organization_id, idempotency_key, case_id, evidence_id, filename, sha256)
@@ -476,6 +524,19 @@ async fn persist(
         .await
         .map_err(|_| PersistError::Database)?;
     Ok(evidence)
+}
+
+fn validate_filename(filename: &str) -> Result<Format, (StatusCode, &'static str)> {
+    format_from_filename(filename).map_err(|status| {
+        (
+            status,
+            "Use a valid filename ending in .csv, .tsv, .txt, .log, .md, .json, .pdf, .png, .jpg, or .jpeg",
+        )
+    })
+}
+
+pub(crate) fn supports_filename(filename: &str) -> bool {
+    format_from_filename(filename).is_ok()
 }
 
 pub(crate) fn format_from_filename(filename: &str) -> Result<Format, StatusCode> {
