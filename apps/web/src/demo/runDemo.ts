@@ -1,7 +1,7 @@
 import * as api from '../api';
-import { caseSteps, demoPurpose, demoSteps, makeScenario, scenarios } from './data';
+import { demoOcrFile, demoPurpose, demoSteps, makeScenario, scenarios, scenarioSteps } from './data';
 
-type Step = (signal: AbortSignal) => Promise<void | 'skipped'>;
+type Step = (signal: AbortSignal) => Promise<void | 'skipped' | 'demoOcrSkipped'>;
 type Evidence = Awaited<ReturnType<typeof api.getEvidence>>;
 
 export function runDemo(session: api.DemoSession) {
@@ -35,7 +35,7 @@ export function runDemo(session: api.DemoSession) {
       return entry.id;
     }
 
-    const actions: Record<typeof caseSteps[number][0], Step> = {
+    const actions: Record<ReturnType<typeof scenarioSteps>[number][0], Step> = {
       async create(signal) {
         const existing = (await api.listCases(token, signal)).find((item) => item.title === scenario.title);
         skip = Boolean(existing && (!attemptedCreate || existing.purpose !== demoPurpose));
@@ -62,6 +62,13 @@ export function runDemo(session: api.DemoSession) {
           firstCase.evidenceId = file('receipt.csv').id;
           firstCase.excludedEvidenceId = file('receipt-copy.csv').id;
         }
+      },
+      async ocr(signal) {
+        const input = demoOcrFile();
+        const item = await api.uploadEvidence(token, caseId, { ...input, content: new Blob([input.content]) },
+          `rich-demo-v1-${caseId}-${input.filename}`, signal);
+        if (item.parse_detail === 'ocr_unavailable') return 'demoOcrSkipped';
+        if (item.parse_status === 'failed') throw new Error('Could not read the synthetic image.');
       },
       async claims(signal) {
         const receipt = observation('receipt.csv', 'row:2');
@@ -204,7 +211,7 @@ export function runDemo(session: api.DemoSession) {
         if (!manifest.all_verified || !audit.valid) throw new Error('The manifest or audit trail failed integrity verification.');
       },
     };
-    for (const [name] of caseSteps) {
+    for (const [name] of scenarioSteps(scenario)) {
       steps.push(async (signal) => {
         signal.throwIfAborted();
         return skip && name !== 'create' ? 'skipped' : actions[name](signal);

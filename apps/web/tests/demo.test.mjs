@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { attachTransaction, getDemoSession, uploadEvidence } from '../src/api.ts';
-import { caseSteps, demoSteps, makeScenario, scenarios } from '../src/demo/data.ts';
+import { caseSteps, demoOcrFile, demoSteps, makeScenario, scenarios } from '../src/demo/data.ts';
+import { inflateSync } from 'node:zlib';
 import { tourStops } from '../src/demo/tour.ts';
 import { href, parseHash } from '../src/shell/routes.ts';
 
@@ -56,9 +57,10 @@ test('the run orders case stages after access and the tour covers every requeste
   assert.equal(new Set(demoSteps.map(({ id }) => id)).size, demoSteps.length);
   for (const { code } of scenarios) {
     assert.deepEqual(demoSteps.filter(({ id }) => id.startsWith(`${code}/`)).map(({ id }) => id.split('/')[1]),
-      ['create', 'evidence', 'claims', 'ledger', 'recovery', 'tasks', 'requests', 'verify']);
+      ['create', 'evidence', ...(code === scenarios[0].code ? ['ocr'] : []),
+        'claims', 'ledger', 'recovery', 'tasks', 'requests', 'verify']);
   }
-  assert.equal(demoSteps.length, 1 + caseSteps.length * scenarios.length);
+  assert.equal(demoSteps.length, 2 + caseSteps.length * scenarios.length);
   assert.ok(tourStops.length >= 12 && tourStops.length <= 15);
   assert.deepEqual(tourStops.flatMap(({ pages }) => pages).sort(),
     ['home', 'evidence', 'graph', 'timeline', 'findings', 'claims', 'ledger', 'recovery', 'gaps', 'authenticity',
@@ -67,6 +69,26 @@ test('the run orders case stages after access and the tour covers every requeste
     assert.equal(parseHash(href(page, 'demo/case')).page, page);
   }
   assert.deepEqual(parseHash(href('home', 'demo/case')), { page: 'home', caseId: 'demo/case' });
+});
+
+test('the synthetic PNG contains complete compressed image data', () => {
+  const { filename, mediaType, content } = demoOcrFile();
+  assert.equal(filename, 'transfer-reference.png');
+  assert.equal(mediaType, 'image/png');
+  assert.ok(content.length < 2048);
+  assert.deepEqual([...content.slice(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10]);
+  const bytes = Buffer.from(content);
+  const chunks = [];
+  let offset = 8;
+  while (offset < bytes.length) {
+    const length = bytes.readUInt32BE(offset);
+    const kind = bytes.toString('ascii', offset + 4, offset + 8);
+    if (kind === 'IDAT') chunks.push(bytes.subarray(offset + 8, offset + 8 + length));
+    offset += length + 12;
+  }
+  assert.equal(offset, bytes.length);
+  const [width, height] = [bytes.readUInt32BE(16), bytes.readUInt32BE(20)];
+  assert.equal(inflateSync(Buffer.concat(chunks)).length, height * (1 + 4 * width));
 });
 
 test('demo session fetch is unauthenticated, bypasses caches and preserves the off status', async (t) => {

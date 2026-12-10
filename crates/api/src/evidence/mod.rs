@@ -1,5 +1,6 @@
 mod extract;
 pub(crate) mod identifiers;
+mod ocr;
 mod parse;
 pub(crate) mod search;
 mod store;
@@ -120,11 +121,11 @@ pub(crate) async fn ingest_evidence(
     let format = format_from_filename(filename).map_err(|status| {
         (
             status,
-            "Use a valid filename ending in .csv, .tsv, .txt, .log, .md, .json, or .pdf",
+            "Use a valid filename ending in .csv, .tsv, .txt, .log, .md, .json, .pdf, .png, .jpg, or .jpeg",
         )
     })?;
     let idempotency_key = idempotency_key(&headers)?;
-    if body.is_empty() {
+    if body.is_empty() && !matches!(format, Format::Image(_)) {
         return Err(StatusCode::UNPROCESSABLE_ENTITY.into());
     }
     let sha256 = hex::encode(Sha256::digest(&body));
@@ -140,7 +141,9 @@ pub(crate) async fn ingest_evidence(
         return Ok((StatusCode::OK, Json(evidence)));
     }
 
-    let (parse_status, parse_detail, drafts) = if matches!(format, Format::Pdf) {
+    let (parse_status, parse_detail, drafts) = if let Format::Image(image) = format {
+        ocr::parse_image(&ocr::Tesseract, image, &body).await
+    } else if matches!(format, Format::Pdf) {
         let pdf = body.clone();
         tokio::task::spawn_blocking(move || parse::parse_pdf(&pdf))
             .await
@@ -493,6 +496,8 @@ pub(crate) fn format_from_filename(filename: &str) -> Result<Format, StatusCode>
         Some("txt" | "log" | "md") => Ok(Format::Text),
         Some("tsv") => Ok(Format::Tsv),
         Some("pdf") => Ok(Format::Pdf),
+        Some("png") => Ok(Format::Image(ocr::ImageFormat::Png)),
+        Some("jpg" | "jpeg") => Ok(Format::Image(ocr::ImageFormat::Jpeg)),
         _ => Err(StatusCode::UNPROCESSABLE_ENTITY),
     }
 }

@@ -34,3 +34,8 @@
   border-color: var(--accent);
   background: var(--accent-tint);
 }
+.match-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
