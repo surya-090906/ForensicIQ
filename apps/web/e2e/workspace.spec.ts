@@ -102,7 +102,7 @@ test('case dashboard filters records from a money segment and clears the view', 
   const money = page.getByRole('region', { name: 'Money breakdown', exact: true });
   const details = page.getByRole('table', { name: 'Filtered records', exact: true });
   await expect(money.getByText('Outstanding', { exact: true })).toBeVisible();
-  await expect(details.getByRole('link', { name: 'bank-statement.csv', exact: true })).toBeVisible();
+  await expect(details.getByRole('link', { name: 'bank-statement.csv', exact: true }).first()).toBeVisible();
   const initialCount = await details.getByRole('row').count();
 
   await money.locator('svg').getByRole('button', { name: /INR · Loss ·/ }).click();
