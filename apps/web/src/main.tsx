@@ -177,13 +177,14 @@ function Shell({ preferences, changePreference, resetPreferences, hash, requeste
 
   const previousHash = useRef(hash);
   useEffect(() => {
-    if (previousHash.current !== hash) {
+    if (previousHash.current !== hash && !(route.page === 'home' &&
+      /^#\/($|\?)/.test(previousHash.current) && /^#\/($|\?)/.test(hash))) {
       setDrawer(false);
       setAssistant(false);
       content.current?.focus();
     }
     previousHash.current = hash;
-  }, [hash]);
+  }, [hash, route.page]);
 
   function toggleNav() {
     setCollapsed(!collapsed);

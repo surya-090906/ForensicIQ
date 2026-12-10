@@ -1,0 +1,23 @@
+﻿import { getAuthenticity, getClaims, getFindings, getGaps, getHandover, getIdentifiers, getManifest, getRecovery, getTimeline, getTransactions, listEvidence, listRequests, listTasks } from '../api';
+import { useLoad } from '../ui';
+
+export async function loadDashboard(token: string, caseId: string, signal: AbortSignal) {
+  // Let React's development effect probe cancel before starting the shared requests.
+  await Promise.resolve();
+  signal.throwIfAborted();
+  const [evidence, manifest, identifiers, findings, claims, ledger, recovery, timeline, tasks, handover, requests, gaps, authenticity] = await Promise.all([
+    listEvidence(token, caseId, signal), getManifest(token, caseId, signal),
+    getIdentifiers(token, caseId, {}, signal), getFindings(token, caseId, signal),
+    getClaims(token, caseId, signal), getTransactions(token, caseId, signal),
+    getRecovery(token, caseId, signal), getTimeline(token, caseId, signal),
+    listTasks(token, caseId, { status: '', assignee: '' }, signal), getHandover(token, caseId, signal),
+    listRequests(token, caseId, signal), getGaps(token, caseId, signal), getAuthenticity(token, caseId, signal),
+  ]);
+  return { evidence, manifest, identifiers, findings, claims, ledger, recovery, timeline, tasks, handover, requests, gaps, authenticity };
+}
+
+export type DashboardData = Awaited<ReturnType<typeof loadDashboard>>;
+
+export function useDashboardData(token: string, caseId: string, revision: number) {
+  return useLoad((signal) => loadDashboard(token, caseId, signal), [token, caseId, revision]);
+}
