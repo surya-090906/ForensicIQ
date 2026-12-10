@@ -1,7 +1,7 @@
 import { lazy, StrictMode, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
-import { getDemoSession, isVictimToken, listCases, normalizeToken } from './api';
+import { isVictimToken, listCases, normalizeToken } from './api';
 import type { DemoSession } from './api';
 import { DemoRunner } from './demo/DemoRunner';
 import type { DemoCase } from './demo/DemoRunner';
@@ -181,14 +181,7 @@ function Shell({ preferences, changePreference, resetPreferences, hash, requeste
   const assistantVisible = assistantRoute || assistant;
   if (assistantVisible && !assistantVisited) setAssistantVisited(true);
 
-  useEffect(() => {
-    if (!token || demo) return;
-    const controller = new AbortController();
-    void getDemoSession(controller.signal).then((session) => {
-      if (!controller.signal.aborted && Object.values(session).includes(token)) setDemo(session);
-    }).catch(() => {});
-    return () => controller.abort();
-  }, [token, demo, setDemo]);
+
 
   useEffect(() => {
     if (victim && !requestedPortal) window.location.replace(href('victimNew'));
