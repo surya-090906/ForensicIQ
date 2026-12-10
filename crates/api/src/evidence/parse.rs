@@ -14,6 +14,7 @@ pub(crate) enum Format {
     Pdf,
     Json,
     Text,
+    Image(super::ocr::ImageFormat),
 }
 
 impl Format {
@@ -24,6 +25,7 @@ impl Format {
             Self::Pdf => "application/pdf",
             Self::Json => "application/json",
             Self::Text => "text/plain",
+            Self::Image(image) => image.media_type(),
         }
     }
 
@@ -34,6 +36,7 @@ impl Format {
             Self::Pdf => "pdf@1",
             Self::Json => "json@1",
             Self::Text => "text@1",
+            Self::Image(_) => "ocr-tesseract@1",
         }
     }
 }
@@ -81,6 +84,11 @@ pub(crate) fn parse(format: Format, text: &str) -> (ParseStatus, Option<String>,
         },
         Format::Pdf => return parse_pdf(text.as_bytes()),
         Format::Text => (ParseStatus::Parsed, None, parse_text(text)),
+        Format::Image(_) => (
+            ParseStatus::Failed,
+            Some("ocr_failed".to_owned()),
+            Vec::new(),
+        ),
     };
     if drafts.len() > MAX_OBSERVATIONS {
         drafts.truncate(MAX_OBSERVATIONS);

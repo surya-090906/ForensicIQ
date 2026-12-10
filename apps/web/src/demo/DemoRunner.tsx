@@ -1,16 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
 import { ApiError } from '../api';
 import type { DemoSession } from '../api';
+import { useLocale } from '../i18n/context';
 import { runDemo } from './runDemo';
 import { demoSteps } from './data';
 
-type Status = 'Pending' | 'Running' | 'Done' | 'Skipped' | 'Failed' | 'Cancelled';
+type Status = 'Pending' | 'Running' | 'Done' | 'Skipped' | 'Failed' | 'Cancelled' | 'demoOcrSkipped';
 export type DemoCase = NonNullable<ReturnType<ReturnType<typeof runDemo>['firstCase']>>;
 
 export function DemoRunner({ session, dashboard, autoStart, onStart, onFinish }: {
   session: DemoSession; dashboard: boolean; autoStart: boolean;
   onStart: () => void; onFinish: (result: DemoCase) => void;
 }) {
+  const { t } = useLocale();
   const job = useRef<ReturnType<typeof runDemo> | null>(null);
   const controller = useRef<AbortController | null>(null);
   const cursor = useRef(0);
@@ -58,7 +60,7 @@ export function DemoRunner({ session, dashboard, autoStart, onStart, onFinish }:
         status(index, 'Running');
         setMessage(`Step ${index + 1} of ${run.steps.length} · ${step.label}`);
         const result = await step.execute(current.signal);
-        status(index, result === 'skipped' ? 'Skipped' : 'Done');
+        status(index, result === 'skipped' ? 'Skipped' : result ?? 'Done');
         cursor.current++;
       }
       current.signal.throwIfAborted();
@@ -89,9 +91,9 @@ export function DemoRunner({ session, dashboard, autoStart, onStart, onFinish }:
         {!busy && !complete && <button type="button" onClick={() => void start(true)}>{error ? 'Retry step' : 'Resume demo'}</button>}
         {complete && <button className="secondary" type="button" onClick={() => setStatuses([])}>Dismiss progress</button>}
       </div>
-      <ol className="demo-step-list">
+      <ol className="demo-step-list" aria-live="polite">
         {demoSteps.map((step, index) => <li key={step.id} aria-current={statuses[index] === 'Running' ? 'step' : undefined}>
-          {step.label} <strong>{statuses[index]}</strong>
+          {step.label} <strong>{statuses[index] === 'demoOcrSkipped' ? t('demoOcrSkipped') : statuses[index]}</strong>
         </li>)}
       </ol>
     </section>}

@@ -137,6 +137,9 @@ export interface CorrectionResult {
 }
 
 export interface EvidenceRecord {
+  ocr?: boolean;
+  parse_status?: 'parsed' | 'truncated' | 'failed';
+  parse_detail?: string | null;
   id: string;
   filename: string;
   created_at: string;

@@ -31,11 +31,20 @@ Columns: `organization_id, case_id, id, evidence_id, observation_id, locator,
 kind, raw, normalized, extractor_version`. Composite foreign keys keep every row
 in its own case. Re-ingesting never rewrites existing rows.
 
-Uploads accept `.csv`, `.tsv`, `.json`, `.txt`, `.log`, `.md`, and `.pdf`
-up to 2 MiB. TSV shares CSV row locators. TXT, LOG, and Markdown use line
+Uploads accept `.csv`, `.tsv`, `.json`, `.txt`, `.log`, `.md`, `.pdf`,
+`.png`, `.jpg`, and `.jpeg` up to 2 MiB. TSV shares CSV row locators. TXT, LOG, and Markdown use line
 locators. PDFs use the text layer with `page:N/line:M` locators, a 50-page
 limit, bounded decompression, and a 512 KiB extracted text budget. Failed
 parses retain the original hash and custody and create zero observations.
+Scanned PDFs without a text layer remain unsupported.
+
+PNG and JPEG uploads use [English OCR](ocr.md). Each non-empty OCR line
+becomes an observation with a `line:N` locator and
+`parser_version: "ocr-tesseract@1"`. The evidence record's `parse_detail`
+starts with `machine_read_ocr` when it has OCR observations. Clients can use
+this marker to warn that OCR text and any identifiers extracted from it may
+contain errors. The same validated identifier extractor runs on these
+observations. OCR failures have a reason code in `parse_detail`.
 
 ## Routes
 

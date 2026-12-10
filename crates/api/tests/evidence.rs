@@ -87,7 +87,7 @@ async fn request(
     path: &str,
     token: Option<&str>,
     headers: &[(&str, &str)],
-    body: &str,
+    body: impl AsRef<[u8]>,
 ) -> Response {
     let mut builder = Request::builder().method(method).uri(path);
     if let Some(token) = token {
@@ -97,7 +97,7 @@ async fn request(
         builder = builder.header(*name, *value);
     }
     app.clone()
-        .oneshot(builder.body(Body::from(body.to_owned())).unwrap())
+        .oneshot(builder.body(Body::from(body.as_ref().to_vec())).unwrap())
         .await
         .unwrap()
 }
@@ -146,7 +146,7 @@ async fn create_case(app: &Router) -> String {
     json(response).await["id"].as_str().unwrap().to_owned()
 }
 
-async fn ingest(app: &Router, case_id: &str, filename: &str, body: &str) -> Response {
+async fn ingest(app: &Router, case_id: &str, filename: &str, body: impl AsRef<[u8]>) -> Response {
     request(
         app,
         "POST",
@@ -169,6 +169,81 @@ async fn get_detail(app: &Router, case_id: &str, evidence_id: &str) -> Value {
     .await;
     assert_eq!(response.status(), StatusCode::OK);
     json(response).await
+}
+
+#[tokio::test]
+async fn image_with_mismatched_magic_keeps_original_without_observations() {
+    let fixture = fixture().await;
+    let case_id = create_case(&fixture.app).await;
+    let response = ingest(&fixture.app, &case_id, "notes.jpeg", NOTES).await;
+    assert_eq!(response.status(), StatusCode::CREATED);
+    let evidence = json(response).await;
+    assert_eq!(evidence["media_type"], "image/jpeg");
+    assert_eq!(evidence["sha256"], NOTES_SHA256);
+    assert_eq!(evidence["parse_status"], "failed");
+    assert_eq!(evidence["parse_detail"], "image_magic_mismatch");
+    let detail = get_detail(&fixture.app, &case_id, evidence["id"].as_str().unwrap()).await;
+    assert_eq!(detail["observations"], json!([]));
+    assert_eq!(detail["custody_events"][0]["kind"], "collected");
+    assert_eq!(files_under(&fixture.root), 1);
+}
+
+#[tokio::test]
+async fn png_upload_with_tesseract_completes_without_server_error() {
+    match tokio::process::Command::new("tesseract")
+        .arg("--version")
+        .output()
+        .await
+    {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {
+            println!("skipping PNG OCR integration test because tesseract is not on PATH");
+            return;
+        }
+        result => {
+            result.expect("run tesseract --version");
+        }
+    }
+
+    // A hand-built 4x4 grayscale PNG with white pixels and a zlib-compressed IDAT.
+    let png = hex::decode(concat!(
+        "89504e470d0a1a0a0000000d49484452000000040000000408000000008c9ac1a2",
+        "0000000e49444154789c63f80f040ca804009f740ff15b6183bf0000000049454e44ae426082",
+    ))
+    .unwrap();
+    let fixture = fixture().await;
+    let case_id = create_case(&fixture.app).await;
+    let response = ingest(&fixture.app, &case_id, "blank.png", &png).await;
+    assert_eq!(response.status(), StatusCode::CREATED);
+    let evidence = json(response).await;
+    assert_eq!(evidence["media_type"], "image/png");
+    assert_eq!(evidence["sha256"], hex::encode(Sha256::digest(&png)));
+    let detail = get_detail(&fixture.app, &case_id, evidence["id"].as_str().unwrap()).await;
+    assert_eq!(detail["custody_events"][0]["kind"], "collected");
+    assert_eq!(files_under(&fixture.root), 1);
+    let observations = detail["observations"].as_array().unwrap();
+    match evidence["parse_status"].as_str() {
+        Some("parsed") => {
+            assert_eq!(evidence["parse_detail"], "machine_read_ocr");
+            assert!(!observations.is_empty());
+            for observation in observations {
+                assert_eq!(observation["parser_version"], "ocr-tesseract@1");
+                assert!(
+                    observation["locator"]
+                        .as_str()
+                        .unwrap()
+                        .starts_with("line:")
+                );
+            }
+        }
+        Some("failed") => {
+            assert!(matches!(
+                evidence["parse_detail"].as_str(),
+                Some("ocr_failed" | "ocr_no_text")
+            ));
+            assert!(observations.is_empty());
+        }
+        status => panic!("unexpected PNG parse status: {status:?}"),
+    }
 }
 
 #[tokio::test]

@@ -1,0 +1,45 @@
+.evidence-upload {
+  margin-block-end: 1.25rem;
+}
+
+.evidence-upload > .actions { margin-top: 0.75rem; }
+
+.evidence-drop {
+  display: grid;
+  gap: 0.5rem;
+  padding: 1rem;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-panel);
+  background: var(--surface-subtle);
+}
+
+.evidence-drop[data-dragging="true"],
+.evidence-drop:focus-within {
+  border-color: var(--accent);
+  background: var(--accent-tint);
+}
+
+.evidence-drop label { font-weight: 600; }
+.evidence-drop input { max-width: 100%; min-width: 0; }
+.evidence-drop p { margin: 0; }
+
+.evidence-queue {
+  list-style: none;
+  margin: 0.75rem 0 0;
+  padding: 0;
+}
+
+.evidence-queue li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+
+.evidence-queue [data-status="failed"] { color: var(--danger); }
+.evidence-queue [data-status="parsed"] { color: var(--success); }
+.evidence-queue [data-status="truncated"],
+.evidence-ocr-note { color: var(--warning); }

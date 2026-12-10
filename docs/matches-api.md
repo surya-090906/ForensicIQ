@@ -23,6 +23,12 @@ assigned investigator can read the case. Non-members receive
 ```
 
 Each item links a pair of observations from different evidence items.
+Treat a match involving OCR evidence as a weaker lead at every tier. An
+OCR misread can produce a valid-looking identifier and a false match. Use
+the linked evidence record's `parse_detail` prefix `machine_read_ocr` or
+the observation's `parser_version` of `ocr-tesseract@1` to identify these
+leads, and check the original image to confirm the reading.
+
 `values` contains the source spellings with duplicates collapsed. Account
 numbers display as four asterisks followed by the final four digits. Exact
 results use `identical_raw`; normalized results require different raw spellings

@@ -6,6 +6,7 @@ import type { Message } from '../i18n/messages';
 import { sourceHref } from '../shell/routes';
 import { EmptyState, LoadGate, useLoad } from '../ui';
 import { kindLabels } from './identifierLabels';
+import { isOcrEvidence } from './evidenceLogic';
 import { filterMatches, summarizeMatches } from './matchesLogic';
 import type { MatchFilters } from './matchesLogic';
 import './matches.css';
@@ -32,7 +33,7 @@ export function MatchesView({ token, caseId }: { token: string; caseId: string }
       getMatches(token, caseId, signal),
       listEvidence(token, caseId, signal),
     ]);
-    return { items, filenames: new Map(evidence.map(({ id, filename }) => [id, filename])) };
+    return { items, sources: new Map(evidence.map((item) => [item.id, item])) };
   }, [token, caseId, reload]);
 
   function chips<K extends keyof MatchFilters>(
@@ -65,7 +66,7 @@ export function MatchesView({ token, caseId }: { token: string; caseId: string }
     </details>
     <LoadGate result={result} label={t('loading')} rows={3} retryLabel={t('retry')}
       onRetry={() => setReload((version) => version + 1)}>
-      {({ items, filenames }) => {
+      {({ items, sources }) => {
         const summary = summarizeMatches(items);
         const visible = filterMatches(items, filters);
         return <>
@@ -83,13 +84,17 @@ export function MatchesView({ token, caseId }: { token: string; caseId: string }
               {visible.map((item, index) => <li key={JSON.stringify([item.kind, item.reason, item.observations, index])} className="finding-card">
                 <div className="finding-head">
                   <h3 className="finding-summary">{kindLabels[item.kind] ?? t('reportUnknown')}</h3>
-                  <span className="badge">{t(item.tier)}</span>
+                  <div className="match-badges">
+                    <span className="badge">{t(item.tier)}</span>
+                    {item.observations.some(({ evidence_id }) => isOcrEvidence(sources.get(evidence_id))) &&
+                      <span className="badge badge-warning">{t('fromOcr')}</span>}
+                  </div>
                 </div>
                 <p className="finding-rule">{reasonLabel(item.reason)}</p>
                 <ul className="observed-list">{item.values.map((value) => <li key={value}><code>{value}</code></li>)}</ul>
                 <ul className="evidence-list">{item.observations.map(({ evidence_id, observation_id, locator }) =>
                   <li key={observation_id}><a href={sourceHref(caseId, evidence_id, observation_id)}>
-                    {filenames.get(evidence_id) ?? evidence_id} · {locator}
+                    {sources.get(evidence_id)?.filename ?? evidence_id} · {locator}
                   </a></li>)}</ul>
                 <p className="finding-limitations">{item.limitations}</p>
               </li>)}
