@@ -26,6 +26,7 @@ mod graph;
 mod handover;
 mod independence;
 mod manifest;
+mod matches;
 pub mod model;
 mod recovery;
 mod requests;
@@ -265,6 +266,7 @@ pub fn app(state: AppState) -> Router {
             get(timeline_view::get_timeline),
         )
         .route("/api/v1/cases/{id}/findings", get(findings::get_findings))
+        .route("/api/v1/cases/{id}/matches", get(matches::get_matches))
         .route("/api/v1/cases/{id}/gaps", get(gaps::get_gaps))
         .route(
             "/api/v1/cases/{id}/authenticity",

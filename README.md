@@ -40,7 +40,7 @@ The product is built around a few rules that the code enforces rather than merel
 | Area | What it does | Docs |
 | --- | --- | --- |
 | Evidence passport | Original bytes, SHA-256, custody events, locator-backed observations | `docs/engineering-plan.md` |
-| Investigation | Typed lookup, source-linked graph, timeline with unknown offsets, findings, case search | `docs/investigation-api.md`, `docs/search-api.md`, `docs/timeline-semantics.md` |
+| Investigation | Typed lookup, tiered matches, source-linked graph, timeline with unknown offsets, findings, case search | `docs/investigation-api.md`, `docs/matches-api.md`, `docs/search-api.md`, `docs/timeline-semantics.md` |
 | Claims and review | Source-linked claims, corrections that stale dependents, reviewer gate, revalidation | `docs/claims-api.md` |
 | Money | Canonical transactions (a duplicate receipt does not duplicate loss), recovery tracker | `docs/transactions-api.md`, `docs/recovery-api.md` |
 | Trust | Hash-chained audit trail, verified manifest, independence and gap rules, authenticity review, read-only what-if | `docs/audit-trail.md`, `docs/manifest-certificate.md`, `docs/independence-gaps-api.md`, `docs/authenticity-api.md`, `docs/what-if-api.md` |
@@ -298,7 +298,7 @@ stand-in for user accounts.
 
 ## Ingest synthetic evidence
 
-With the API running, upload a small CSV, JSON, or TXT file to an assigned case.
+With the API running, upload a small CSV, TSV, JSON, TXT, LOG, Markdown, or text-layer PDF file to an assigned case.
 Files are capped at 2 MiB:
 
 ```powershell

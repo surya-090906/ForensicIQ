@@ -6,6 +6,8 @@ use axum::{
     http::StatusCode,
 };
 use serde::Serialize;
+
+use crate::evidence::identifiers::{display_value, subject_id};
 use sqlx::SqliteConnection;
 use uuid::Uuid;
 
@@ -115,7 +117,7 @@ pub(crate) async fn load_graph(
     let mut edges = Vec::new();
     for (kind, label, evidence_id, observation_id, locator) in sources {
         let source = format!("evidence:{evidence_id}");
-        let target = format!("identifier:{kind}:{label}");
+        let target = subject_id(&kind, &label);
         identifiers
             .entry((kind, label))
             .or_default()
@@ -131,8 +133,8 @@ pub(crate) async fn load_graph(
         identifiers
             .into_iter()
             .map(|((kind, label), evidence_ids)| Node::Identifier {
-                id: format!("identifier:{kind}:{label}"),
-                label,
+                id: subject_id(&kind, &label),
+                label: display_value(&kind, &label),
                 shared: evidence_ids.len() >= 2,
             }),
     );

@@ -8,7 +8,7 @@ export interface CaseRecord extends CaseInput {
   created_at: string;
 }
 
-export const identifierKinds = ['email', 'phone', 'ipv4', 'url', 'timestamp'] as const;
+export const identifierKinds = ['email', 'phone', 'ipv4', 'url', 'timestamp', 'upi_id', 'transaction_id', 'ifsc', 'account_number', 'amount'] as const;
 export type IdentifierKind = (typeof identifierKinds)[number];
 
 export interface Identifier {

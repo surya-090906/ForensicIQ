@@ -23,7 +23,7 @@ requires investigator or assigned reviewer membership. Non-members receive
 
 Snippets show up to 240 characters around the first match, with ellipses where
 text is clipped. Revision 0 represents the original content. Exact identifier
-matches use typed lookup normalization for whole email, phone, IPv4, or URL queries.
+matches use typed lookup normalization for whole email, phone, IPv4, URL, UPI ID, IFSC or amount queries.
 They honor both filters and return up to 500 typed lookup items on each page.
 
 Hits sort by descending sum of non-overlapping term occurrences, then ascending

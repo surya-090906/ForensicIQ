@@ -20,11 +20,22 @@ Migration `0004` adds `identifiers`, populated at ingest from each observation's
 | `phone` | digits with leading `+` when present | no country inference |
 | `ipv4` | dotted quad | each octet 0-255; no private-range judgement |
 | `url` | scheme and host lowercased, rest verbatim | |
+| `upi_id` | lowercased handle and PSP | PSP has no dot |
+| `transaction_id` | uppercase ASCII alphanumeric token | labelled reference, 8-30 characters with at least six digits |
+| `ifsc` | uppercase bank code | four letters, zero, and six alphanumerics |
+| `account_number` | digits | labelled account, 9-18 digits, masked in identifier responses |
+| `amount` | `INR:<minor units>` | requires an INR, Rs, Rs., or rupee marker at extraction |
 | `timestamp` | see timeline | raw text kept in `raw` |
 
 Columns: `organization_id, case_id, id, evidence_id, observation_id, locator,
 kind, raw, normalized, extractor_version`. Composite foreign keys keep every row
 in its own case. Re-ingesting never rewrites existing rows.
+
+Uploads accept `.csv`, `.tsv`, `.json`, `.txt`, `.log`, `.md`, and `.pdf`
+up to 2 MiB. TSV shares CSV row locators. TXT, LOG, and Markdown use line
+locators. PDFs use the text layer with `page:N/line:M` locators, a 50-page
+limit, bounded decompression, and a 512 KiB extracted text budget. Failed
+parses retain the original hash and custody and create zero observations.
 
 ## Routes
 
@@ -39,6 +50,14 @@ Unknown `kind` is `400`. Returns `{ "items": [Identifier] }` ordered by
 { "id": "…", "kind": "email", "raw": "A@Example.com", "normalized": "a@example.com",
   "evidence_id": "…", "observation_id": "…", "locator": "row:4" }
 ```
+
+Account lookup accepts the full digits for matching and returns masked
+`raw` and `normalized` values. Graph labels and findings also mask accounts.
+
+### `GET /api/v1/cases/{case_id}/matches`
+
+Returns source-linked exact, normalized, and near leads across distinct
+evidence items. See [the matches contract](matches-api.md).
 
 ### `GET /api/v1/cases/{case_id}/graph`
 
