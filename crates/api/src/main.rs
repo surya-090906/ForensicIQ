@@ -29,7 +29,8 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let evidence_dir =
         env::var("FORENSICIQ_EVIDENCE_DIR").unwrap_or_else(|_| "data/evidence".to_owned());
     let store = Arc::new(FsEvidenceStore::new(evidence_dir));
-    let mut state = AppState::new_with_store(pool, credentials, store);
+    let demo_mode = env::var("FORENSICIQ_DEMO_MODE").as_deref() == Ok("1");
+    let mut state = AppState::new_with_store(pool, credentials, store).with_demo_mode(demo_mode);
     if let Some((name, provider)) = model {
         println!("Model provider {name} ({})", provider.model());
         state = state.with_model_provider(Arc::new(provider));

@@ -23,6 +23,19 @@ What to point out:
 4. Cite an observation in a claim, correct it, and see the claim go stale; the
    reviewer cannot approve until it is revalidated.
 
+## Demo mode
+
+Set `FORENSICIQ_DEMO_MODE=1` in the API server's environment for a local
+demo using synthetic data only. The server listens on loopback.
+`GET /api/v1/demo/session` requires no authentication and returns the configured
+investigator and reviewer tokens and the optional victim token (or `null`),
+with `Cache-Control: no-store`. Cases created through `POST /api/v1/cases`
+automatically include the demo reviewer as a member.
+
+Leaving the flag unset or setting it to any other value disables demo mode.
+The session endpoint then returns 404, and new cases receive the usual
+investigator membership.
+
 ## Rich demo seed
 
 With the local API running, set `FORENSICIQ_INVESTIGATOR_TOKEN` and
@@ -53,9 +66,9 @@ transactions, five tasks, and two fictional institution requests.
   visible in the victim portal and staff inbox. Opening a complaint as a case
   would create a separate case with a fixed title.
 
-New cases start with investigator membership. The API has no reviewer
-assignment endpoint. If the reviewer already has access to the seed case,
-the script approves two claims and advances both requests through the local
+The API has no reviewer assignment endpoint. If the reviewer has access to the
+seed case, including through demo mode when the case is created, the script
+approves two claims and advances both requests through the local
 `mock-send` transition. Otherwise the revalidated claim stays draft and the
 requests stay pending approval. Rerun after reviewer membership is configured
 in your local demo deployment.
