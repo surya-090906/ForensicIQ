@@ -107,7 +107,7 @@ export function TasksView({ token, caseId }: { token: string; caseId: string }) 
             <h3>{task.title}</h3>
             <p>{t(task.status)} {overdue && <span className="badge badge-warning">{overdue}</span>}</p>
             {task.detail && <p>{task.detail}</p>}
-            <p>{task.assignee_id ? t(taskAssignees[task.assignee_id]) : 'Unassigned'}
+            <p>{task.assignee_id ? t('investigator') : 'Unassigned'}
               {task.due_at && <> · Due <time dateTime={task.due_at}>{dates.format(new Date(task.due_at))}</time></>}
             </p>
             {dependency && <p>{waiting ? 'Waiting on' : 'Dependency'}: {dependencyTitle(dependency)}</p>}

@@ -1,14 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
-import { ApiError, getDemoSession, isVictimToken, normalizeToken } from '../api';
+import { ApiError, getDemoSession, listCases, normalizeToken } from '../api';
 import type { DemoSession } from '../api';
 import { usePublicLocale } from '../i18n/publicMessages';
 import { href } from '../shell/routes';
 import { Backdrop, Brand, LanguagePicker, SafetyFooter } from './PublicParts';
 import type { LanguageProps } from './PublicParts';
 
-type DemoRole = 'investigator' | 'reviewer' | 'victim';
-type Connect = (token: string, victim: boolean, session?: DemoSession) => void;
+type Connect = (token: string, session?: DemoSession) => void;
 
 export default function Auth({ page, onConnect, onLanguage, demo, playDemo }: LanguageProps & {
   page: 'signin' | 'signup';
@@ -64,11 +63,11 @@ function SignIn({ onConnect, demo, playDemo }: { onConnect: Connect; demo?: Demo
 
   useEffect(() => {
     if (!playDemo) return;
-    const timer = window.setTimeout(() => void connect('investigator'), 0);
+    const timer = window.setTimeout(() => void connect(true), 0);
     return () => window.clearTimeout(timer);
   }, [playDemo]);
 
-  async function connect(role?: DemoRole) {
+  async function connect(useDemo = false) {
     if (pending.current) return;
     const controller = new AbortController();
     pending.current = controller;
@@ -76,9 +75,9 @@ function SignIn({ onConnect, demo, playDemo }: { onConnect: Connect; demo?: Demo
     setError(undefined);
     setDemoError(undefined);
     try {
-      const session = role ? await getDemoSession(controller.signal) : demo;
+      const session = useDemo ? await getDemoSession(controller.signal) : demo;
       if (controller.signal.aborted) return;
-      if (role && session && field.current) field.current.value = session[`${role}_token`] ?? '';
+      if (useDemo && session && field.current) field.current.value = session.investigator_token;
       let token: string;
       try {
         token = normalizeToken(field.current?.value ?? '');
@@ -87,13 +86,13 @@ function SignIn({ onConnect, demo, playDemo }: { onConnect: Connect; demo?: Demo
         field.current?.focus();
         return;
       }
-      const victim = await isVictimToken(token, controller.signal);
+      await listCases(token, controller.signal);
       if (controller.signal.aborted) return;
-      onConnect(token, victim, session);
+      onConnect(token, session);
       window.location.hash = href('home');
     } catch (failure) {
       if (!controller.signal.aborted) {
-        if (role) setDemoError(failure instanceof ApiError && failure.status === 404 ? 'demoDisabled' : 'authFailed');
+        if (useDemo) setDemoError(failure instanceof ApiError && failure.status === 404 ? 'demoDisabled' : 'authFailed');
         else setError('authFailed');
       }
     } finally {
@@ -107,12 +106,7 @@ function SignIn({ onConnect, demo, playDemo }: { onConnect: Connect; demo?: Demo
   return <>
     <div className="auth-demo">
       <button className="public-button public-secondary" type="button" disabled={busy}
-        onClick={() => void connect('investigator')}>{t('useDemo')}</button>
-      {demo && <div className="auth-demo-roles">
-        <button className="public-text-link" type="button" disabled={busy} onClick={() => void connect('reviewer')}>{t('asReviewer')}</button>
-        {demo.victim_token && <button className="public-text-link" type="button" disabled={busy}
-          onClick={() => void connect('victim')}>{t('asVictim')}</button>}
-      </div>}
+        onClick={() => void connect(true)}>{t('useDemo')}</button>
       {demoError && <p role="alert">{t(demoError)}</p>}
     </div>
     <p id="auth-token-help">{t('tokenHelp')}</p>
@@ -140,12 +134,6 @@ function RequestAccess() {
   return <>
     <p>{t('authIssue')}</p>
     <form onSubmit={(event) => { event.preventDefault(); setPreview(true); }}>
-      <label htmlFor="auth-role">{t('authRole')}</label>
-      <select id="auth-role" name="role" required defaultValue="" onChange={() => setPreview(false)}>
-        <option value="" disabled>{t('authChooseRole')}</option>
-        <option value="investigator">{t('investigator')}</option>
-        <option value="reviewer">{t('reviewer')}</option>
-      </select>
       <button className="public-button" type="submit">{t('authPreview')}</button>
       <p className="auth-status" role="status">{preview ? t('authPreviewed') : ''}</p>
     </form>

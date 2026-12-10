@@ -8,7 +8,7 @@ Unknown cases and non-members receive `404`.
 
 `POST /api/v1/cases/{id}/transactions/{transaction_id}/recovery`
 
-Investigators may send JSON up to 8 KiB. Assigned reviewers receive `403`.
+The investigator may send JSON up to 8 KiB.
 Unknown transactions receive `404`. Send `kind` and a positive integer
 `amount_minor`, optionally with `reference_note`. A `reversal` also requires
 `reverses_event_id`. Currency comes from the transaction. A successful write
@@ -23,8 +23,7 @@ Unknown JSON fields receive `422`.
 
 ## Read recovery totals
 
-`GET /api/v1/cases/{id}/recovery` returns `200` for investigators and assigned
-reviewers. The response contains `transactions`, ordered by creation time then
+`GET /api/v1/cases/{id}/recovery` returns `200` for the assigned investigator. The response contains `transactions`, ordered by creation time then
 ID, and `totals_by_currency`, keyed by currency code. Transaction rows include
 `transaction_id` and `currency`. Both levels give `loss_minor`,
 `refunded_minor`, `held_minor`, `outstanding_minor` and `unaccounted_minor`.

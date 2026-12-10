@@ -17,7 +17,6 @@ use sqlx::{
 use tower::ServiceExt;
 
 const INVESTIGATOR: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
-const REVIEWER: &str = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
 
 struct TestStore;
 
@@ -46,7 +45,7 @@ async fn fixture() -> (Router, SqlitePool) {
         .await
         .unwrap();
     migrate(&pool).await.unwrap();
-    let credentials = DemoCredentials::new(INVESTIGATOR.into(), REVIEWER.into()).unwrap();
+    let credentials = DemoCredentials::new(INVESTIGATOR.into()).unwrap();
     (
         app(AppState::new_with_store(
             pool.clone(),
@@ -170,17 +169,24 @@ async fn lookup_requires_membership_and_stays_inside_the_case() {
     assert_eq!(json(response).await["parse_status"], "failed");
 
     let lookup = format!("/api/v1/cases/{case}/identifiers?kind=email&value=a%40example.com");
-    let response = request(&app, "GET", &lookup, REVIEWER, "").await;
-    assert_eq!(response.status(), StatusCode::NOT_FOUND);
     sqlx::query(
-        "INSERT INTO case_members (organization_id, case_id, actor_id)
-         VALUES ('forensiciq-demo', ?, 'demo-reviewer')",
+        "DELETE FROM case_members WHERE organization_id = 'forensiciq-demo' AND case_id = ?",
     )
     .bind(&case)
     .execute(&pool)
     .await
     .unwrap();
-    let response = request(&app, "GET", &lookup, REVIEWER, "").await;
+    let response = request(&app, "GET", &lookup, INVESTIGATOR, "").await;
+    assert_eq!(response.status(), StatusCode::NOT_FOUND);
+    sqlx::query(
+        "INSERT INTO case_members (organization_id, case_id, actor_id)
+         VALUES ('forensiciq-demo', ?, 'demo-investigator')",
+    )
+    .bind(&case)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let response = request(&app, "GET", &lookup, INVESTIGATOR, "").await;
     assert_eq!(response.status(), StatusCode::OK);
     assert_eq!(json(response).await["items"].as_array().unwrap().len(), 1);
 

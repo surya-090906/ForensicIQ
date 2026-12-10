@@ -3,8 +3,8 @@ import { useLocale } from '../i18n/context';
 import type { Page } from '../shell/routes';
 import { tourStops } from './tour';
 
-export function DemoTour({ onNavigate, onDismiss, victimAvailable }: {
-  onNavigate: (page: Page) => void; onDismiss: () => void; victimAvailable: boolean;
+export function DemoTour({ onNavigate, onDismiss }: {
+  onNavigate: (page: Page) => void; onDismiss: () => void;
 }) {
   const { t } = useLocale();
   const [index, setIndex] = useState(0);
@@ -35,9 +35,8 @@ export function DemoTour({ onNavigate, onDismiss, victimAvailable }: {
     <p>{stop.copy}</p>
     <div className="demo-actions">
       {stop.pages.map((page) => <button className="secondary" key={page} type="button"
-        onClick={() => onNavigate(page)}>{page === 'victimList' ? 'Victim portal' : t(page)}</button>)}
+        onClick={() => onNavigate(page)}>{t(page)}</button>)}
     </div>
-    {stop.pages[0] === 'victimList' && !victimAvailable && <p>A victim token is required to open demo complaints.</p>}
     <div className="demo-actions">
       <button className="secondary" type="button" disabled={index === 0} onClick={() => visit(index - 1)}>Back</button>
       {index < tourStops.length - 1 && <button type="button" onClick={() => visit(index + 1)}>Next</button>}

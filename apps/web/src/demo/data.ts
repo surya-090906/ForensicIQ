@@ -98,12 +98,11 @@ export const caseSteps = [
   ['recovery', 'Record the refund and active hold'],
   ['tasks', 'Create and update case tasks'],
   ['requests', 'Approve and mock-send institution requests'],
-  ['complaint', 'Prepare the synthetic victim complaint'],
   ['verify', 'Draft the certificate, preview exclusions and verify integrity'],
 ] as const;
 
 export const demoSteps = [
-  { id: 'access', label: 'Check investigator, reviewer and victim access' },
+  { id: 'access', label: 'Check investigator access' },
   ...scenarios.flatMap(({ code, title }) => caseSteps.map(([step, label]) => ({
     id: `${code}/${step}`, label: `${title} · ${label}`,
   }))),

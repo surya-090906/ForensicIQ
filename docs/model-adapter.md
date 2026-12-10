@@ -20,7 +20,7 @@ deployment and meant for synthetic or approved minimized data only.
 ## Route
 
 `POST /api/v1/cases/{id}/ask` with `{ "question": "..." }` (1..=500 chars,
-`deny_unknown_fields`, small body limit). Investigator and assigned reviewer may
+`deny_unknown_fields`, small body limit). The assigned investigator may
 ask; non-members get `404`. Response, always `200` once authorized:
 
 ```json

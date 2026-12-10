@@ -5,8 +5,7 @@ Responses include `Cache-Control: no-store`.
 
 ## Evidence manifest
 
-`GET /api/v1/cases/{id}/manifest` is available to the investigator and assigned
-reviewers. Non-members receive `404`. The response lists every original in
+`GET /api/v1/cases/{id}/manifest` is available to the assigned investigator. Non-members receive `404`. The response lists every original in
 `items`, ordered by `created_at` then `id` ascending. Each item includes its
 recorded hash, custody event count, and distinct parser versions in ascending
 order. Evidence with no observations has an empty parser-version list.
@@ -33,7 +32,7 @@ result and encode the digest as lowercase hex. The empty list hashes zero bytes.
 ## Certificate draft
 
 `POST /api/v1/cases/{id}/evidence/{evidence_id}/certificate-draft` requires case
-membership and the investigator role. Assigned reviewers receive `403`.
+membership.
 Non-members and unknown evidence receive `404`. A failed re-check returns `409`
 with the item's `integrity` and prevents draft generation.
 

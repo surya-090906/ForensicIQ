@@ -20,7 +20,6 @@ use tower::ServiceExt;
 use uuid::Uuid;
 
 const INVESTIGATOR: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
-const REVIEWER: &str = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
 const NOTES: &str = "alpha\nbeta\ngamma\n";
 const NOTES_SHA256: &str = "4fdbc441ea7b546100e086ac1e4fc5ae6749b7314311c99db05be450eca12996";
 const CSV: &str = "id,note\n1,\"refund, confirmed\"\n2,\"line\nbreak\"\n";
@@ -59,7 +58,7 @@ async fn app_with_store(store: Arc<dyn EvidenceStore>) -> (Router, SqlitePool) {
         .await
         .unwrap();
     migrate(&pool).await.unwrap();
-    let credentials = DemoCredentials::new(INVESTIGATOR.into(), REVIEWER.into()).unwrap();
+    let credentials = DemoCredentials::new(INVESTIGATOR.into()).unwrap();
     (
         app(AppState::new_with_store(pool.clone(), credentials, store)),
         pool,
@@ -525,35 +524,8 @@ async fn ingestion_rejects_unsupported_inputs_and_scopes_access() {
         .status(),
         StatusCode::UNAUTHORIZED
     );
-    assert_eq!(
-        request(
-            &fixture.app,
-            "POST",
-            &format!("{evidence_path}?filename=notes.txt"),
-            Some(REVIEWER),
-            &[],
-            NOTES
-        )
-        .await
-        .status(),
-        StatusCode::NOT_FOUND
-    );
-    assert_eq!(
-        send(&fixture.app, "GET", &list_path, Some(REVIEWER), "")
-            .await
-            .status(),
-        StatusCode::NOT_FOUND
-    );
-    assert_eq!(
-        send(&fixture.app, "GET", &detail_path, Some(REVIEWER), "")
-            .await
-            .status(),
-        StatusCode::NOT_FOUND
-    );
-
     sqlx::query(
-        "INSERT INTO case_members (organization_id, case_id, actor_id)
-         VALUES ('forensiciq-demo', ?, 'demo-reviewer')",
+        "DELETE FROM case_members WHERE organization_id = 'forensiciq-demo' AND case_id = ?",
     )
     .bind(&case_id)
     .execute(&fixture.pool)
@@ -564,22 +536,43 @@ async fn ingestion_rejects_unsupported_inputs_and_scopes_access() {
             &fixture.app,
             "POST",
             &format!("{evidence_path}?filename=notes.txt"),
-            Some(REVIEWER),
+            Some(INVESTIGATOR),
             &[],
             NOTES
         )
         .await
         .status(),
-        StatusCode::FORBIDDEN
+        StatusCode::NOT_FOUND
     );
     assert_eq!(
-        send(&fixture.app, "GET", &list_path, Some(REVIEWER), "")
+        send(&fixture.app, "GET", &list_path, Some(INVESTIGATOR), "")
+            .await
+            .status(),
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        send(&fixture.app, "GET", &detail_path, Some(INVESTIGATOR), "")
+            .await
+            .status(),
+        StatusCode::NOT_FOUND
+    );
+
+    sqlx::query(
+        "INSERT INTO case_members (organization_id, case_id, actor_id)
+         VALUES ('forensiciq-demo', ?, 'demo-investigator')",
+    )
+    .bind(&case_id)
+    .execute(&fixture.pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        send(&fixture.app, "GET", &list_path, Some(INVESTIGATOR), "")
             .await
             .status(),
         StatusCode::OK
     );
     assert_eq!(
-        send(&fixture.app, "GET", &detail_path, Some(REVIEWER), "")
+        send(&fixture.app, "GET", &detail_path, Some(INVESTIGATOR), "")
             .await
             .status(),
         StatusCode::OK

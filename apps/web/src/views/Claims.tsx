@@ -5,7 +5,6 @@ import type { Claim, ClaimSource } from '../api';
 import { useLocale } from '../i18n/context';
 import { href, whatIfHref } from '../shell/routes';
 import { EmptyState, Feedback, ForbiddenState, LoadGate, useLoad } from '../ui';
-import type { DemoRole } from './Investigation';
 
 type CaseProps = { token: string; caseId: string };
 
@@ -16,8 +15,8 @@ const blockedReasons: ReadonlyMap<string, string> = new Map([
   ['missing_support', 'This observation claim has no supporting source.'],
 ]);
 
-export function ClaimsView({ token, caseId, subjectId, role, setRole }: CaseProps & {
-  subjectId?: string; role: DemoRole; setRole: (role: DemoRole) => void;
+export function ClaimsView({ token, caseId, subjectId }: CaseProps & {
+  subjectId?: string;
 }) {
   const { t } = useLocale();
   const [reload, setReload] = useState(0);
@@ -33,18 +32,6 @@ export function ClaimsView({ token, caseId, subjectId, role, setRole }: CaseProp
         const claims = subjectId ? data.filter((claim) => claim.id === subjectId) : data;
         return claims.length === 0 ? <EmptyState title={subjectId ? t('subjectMissing') : 'No claims for this case.'} /> : (
         <>
-          <div className="field">
-            <label htmlFor="claims-role">{t('role')}</label>
-            <select id="claims-role" value={role} disabled={savingClaim !== null}
-              onChange={(event) => {
-                const value = event.target.value;
-                setRole(value === 'investigator' || value === 'reviewer' ? value : '');
-              }}>
-              <option value="">{t('roleUnknown')}</option>
-              <option value="investigator">{t('investigator')}</option>
-              <option value="reviewer">{t('reviewer')}</option>
-            </select>
-          </div>
           <ul className="finding-list">
             {claims.map((claim) => (
               <li className="finding-card" key={claim.id}>
@@ -66,11 +53,8 @@ export function ClaimsView({ token, caseId, subjectId, role, setRole }: CaseProp
                     </ul>
                   )}
                 </div>
-                {(role === 'reviewer' || (role === 'investigator' && claim.status === 'stale')) && (
-                  <ClaimAction key={role} token={token} caseId={caseId} claim={claim}
-                    reviewing={role === 'reviewer'} savingClaim={savingClaim} setSavingClaim={setSavingClaim}
-                    onSaved={refresh} />
-                )}
+                <ClaimAction key={claim.status} token={token} caseId={caseId} claim={claim}
+                  savingClaim={savingClaim} setSavingClaim={setSavingClaim} onSaved={refresh} />
               </li>
             ))}
           </ul>
@@ -118,13 +102,13 @@ function SourceObservation({ token, caseId, observationId }: CaseProps & { obser
   );
 }
 
-function ClaimAction({ token, caseId, claim, reviewing, savingClaim, setSavingClaim, onSaved }: CaseProps & {
+function ClaimAction({ token, caseId, claim, savingClaim, setSavingClaim, onSaved }: CaseProps & {
   claim: Claim;
-  reviewing: boolean;
   savingClaim: string | null;
   setSavingClaim: (id: string | null) => void;
   onSaved: () => void;
 }) {
+  const reviewing = claim.status !== 'stale';
   const reasonId = useId();
   const pending = useRef<AbortController | null>(null);
   const saving = savingClaim === claim.id;
@@ -145,7 +129,7 @@ function ClaimAction({ token, caseId, claim, reviewing, savingClaim, setSavingCl
     }
     const submitter = (event.nativeEvent as SubmitEvent).submitter;
     const decision = submitter instanceof HTMLButtonElement ? submitter.value : '';
-    if (reviewing && decision !== 'approve' && decision !== 'reject') return;
+    if (reviewing ? decision !== 'approve' && decision !== 'reject' : decision !== 'revalidate') return;
 
     const controller = new AbortController();
     pending.current = controller;
@@ -191,7 +175,7 @@ function ClaimAction({ token, caseId, claim, reviewing, savingClaim, setSavingCl
             <button type="submit" value="approve" disabled={savingClaim !== null}>Approve</button>
             <button type="submit" value="reject" className="secondary" disabled={savingClaim !== null}>Reject</button>
           </>
-        ) : <button type="submit" disabled={savingClaim !== null}>Revalidate</button>}
+        ) : <button type="submit" value="revalidate" disabled={savingClaim !== null}>Revalidate</button>}
       </div>
     </form>
   );

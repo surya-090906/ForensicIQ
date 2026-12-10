@@ -14,15 +14,10 @@ export type RequestAction = keyof typeof requestActionLabels;
 
 export function allowedRequestActions(
   request: Pick<EvidenceRequest, 'status' | 'created_by' | 'approved_by'>,
-  role: '' | 'investigator' | 'reviewer',
 ): readonly RequestAction[] {
-  if (role === 'reviewer') {
-    return request.status === 'pending_approval' && request.created_by !== 'demo-reviewer'
-      ? ['approve', 'reject'] : [];
-  }
-  if (role !== 'investigator') return [];
   switch (request.status) {
     case 'draft': return request.created_by === 'demo-investigator' ? ['submit'] : [];
+    case 'pending_approval': return ['approve', 'reject'];
     case 'approved': return request.approved_by !== null ? ['mock-send'] : [];
     case 'sent_mock': return ['acknowledge'];
     case 'acknowledged': return ['response'];

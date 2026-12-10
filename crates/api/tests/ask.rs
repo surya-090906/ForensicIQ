@@ -11,9 +11,7 @@ use forensiciq_api::{
     AppState, DemoCredentials, app,
     model::{ModelError, ModelFuture, ModelProvider},
 };
-use investigation_support::{
-    INVESTIGATOR, REVIEWER, create_case, fixture, get, json, request, upload,
-};
+use investigation_support::{INVESTIGATOR, create_case, fixture, get, json, request, upload};
 use serde_json::{Value, json};
 use sqlx::SqlitePool;
 
@@ -37,7 +35,7 @@ fn with_model(pool: &SqlitePool, reply: Result<String, ModelError>) -> (Router, 
         reply,
         prompts: Mutex::default(),
     });
-    let credentials = DemoCredentials::new(INVESTIGATOR.into(), REVIEWER.into()).unwrap();
+    let credentials = DemoCredentials::new(INVESTIGATOR.into()).unwrap();
     let router =
         app(AppState::new(pool.clone(), credentials).with_model_provider(provider.clone()));
     (router, provider)
@@ -68,7 +66,7 @@ async fn citation(router: &Router, case: &str, evidence: &str) -> Value {
 }
 
 #[tokio::test]
-async fn reviewer_gets_a_cited_draft_with_only_quoted_case_evidence() {
+async fn investigator_gets_a_cited_draft_with_only_quoted_case_evidence() {
     let (router, pool) = fixture().await;
     let case = create_case(&router).await;
     let other = create_case(&router).await;
@@ -89,11 +87,12 @@ async fn reviewer_gets_a_cited_draft_with_only_quoted_case_evidence() {
         .to_string()),
     );
 
+    investigation_support::remove_membership(&pool, &case).await;
     let response = request(
         &router,
         "POST",
         &format!("/api/v1/cases/{case}/ask"),
-        REVIEWER,
+        INVESTIGATOR,
         r#"{"question":"Receipt?"}"#,
     )
     .await;
@@ -101,7 +100,7 @@ async fn reviewer_gets_a_cited_draft_with_only_quoted_case_evidence() {
     assert!(provider.prompts.lock().unwrap().is_empty());
     sqlx::query(
         "INSERT INTO case_members (organization_id, case_id, actor_id)
-                 VALUES ('forensiciq-demo', ?, 'demo-reviewer')",
+                 VALUES ('forensiciq-demo', ?, 'demo-investigator')",
     )
     .bind(&case)
     .execute(&pool)
@@ -109,7 +108,7 @@ async fn reviewer_gets_a_cited_draft_with_only_quoted_case_evidence() {
     .unwrap();
 
     assert_eq!(
-        ask(&router, &case, REVIEWER, "Receipt?").await,
+        ask(&router, &case, INVESTIGATOR, "Receipt?").await,
         json!({
             "mode": "model",
             "answer": "A receipt was observed.",

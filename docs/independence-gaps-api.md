@@ -1,6 +1,6 @@
 # Evidence independence and gaps
 
-Assigned investigators and reviewers may read both case-scoped routes.
+The assigned investigator may read both case-scoped routes.
 Non-members receive `404`. Both endpoints send `Cache-Control: no-store`.
 
 ## `GET /api/v1/cases/{case_id}/independence`

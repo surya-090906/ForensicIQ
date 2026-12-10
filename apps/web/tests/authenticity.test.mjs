@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { getAuthenticity } from '../src/api.ts';
 import { authenticityStatusText, languages, translator } from '../src/i18n/messages.ts';
-import { navigationGroups, navigationPages } from '../src/shell/navGroups.ts';
+import { navigationGroups } from '../src/shell/navGroups.ts';
 import { href, parseHash } from '../src/shell/routes.ts';
 import { needsAuthenticityReview } from '../src/views/authenticityLogic.ts';
 
@@ -34,12 +34,9 @@ test('dashboard flags each item once for a near match or any attention result', 
   ].map(needsAuthenticityReview), [false, false, true, true, true]);
 });
 
-test('the case route is available in the staff Review group with localized copy', () => {
+test('the case route is available in the Review group with localized copy', () => {
   assert.deepEqual(parseHash(href('authenticity', 'case/id')), { page: 'authenticity', caseId: 'case/id' });
-  for (const role of ['investigator', 'reviewer']) {
-    assert.ok(navigationGroups(role).find(([group]) => group === 'review')[1].includes('authenticity'));
-  }
-  assert.ok(!navigationPages('victim').includes('authenticity'));
+  assert.ok(navigationGroups().find(([group]) => group === 'review')[1].includes('authenticity'));
   for (const language of Object.keys(languages).filter((language) => language !== 'en')) {
     const t = translator(language);
     for (const key of [

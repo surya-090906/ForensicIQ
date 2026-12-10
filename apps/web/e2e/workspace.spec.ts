@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { expect } from '@playwright/test';
 import {
-  browserTest as test, connect, enterToken, hasStaffTokens, investigatorToken, missingStaffTokens, seedCase,
+  browserTest as test, connect, enterToken, hasInvestigatorToken, investigatorToken, missingInvestigatorToken, seedCase,
 } from './support';
 
-test.skip(!hasStaffTokens, missingStaffTokens);
+test.skip(!hasInvestigatorToken, missingInvestigatorToken);
 
 test('possible matches link a normalized lead to both evidence sources', async ({ page, request }) => {
   const cases = 'http://127.0.0.1:3000/api/v1/cases';

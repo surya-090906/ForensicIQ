@@ -27,7 +27,7 @@ const capabilities = [
   ['landingTimeline', 'landingTimelineBody', 'M4 20h32M10 13v14m10-17v20m10-17v14M8 8h5m4 26h6m5-26h4'],
   ['landingClaims', 'landingClaimsBody', 'M9 5h22v30H9ZM14 12h12m-12 6h9m-9 8 4 4 8-8'],
   ['landingAudit', 'landingAuditBody', 'M6 6h11v11H6Zm17 17h11v11H23ZM12 12l16 16M23 6h11v11H23M6 23h11v11H6'],
-  ['landingVictim', 'landingVictimBody', 'M20 4 34 10v10c0 8-7 12-14 16C13 32 6 28 6 20V10Zm0 8v14m-7-7h14'],
+  ['landingHandover', 'landingHandoverBody', 'M10 4h14l6 6v26H10z M24 4v8h6 M15 18h10 M15 24h10 M15 30h7'],
 ] as const;
 const workflow = [
   ['landingIntake', 'landingIntakeBody'], ['landingTrace', 'landingTraceBody'], ['landingReview', 'landingReviewBody'],
@@ -44,7 +44,6 @@ export default function Welcome({ onLanguage, onPlayDemo }: LanguageProps & { on
   const strip = useRef<HTMLDivElement>(null);
   const track = useRef<HTMLUListElement>(null);
   const lenisRef = useRef<Lenis | null>(null);
-  const pin = useRef<ScrollTrigger | null>(null);
 
   useLayoutEffect(() => {
     const element = root.current!;
@@ -122,13 +121,11 @@ export default function Welcome({ onLanguage, onPlayDemo }: LanguageProps & { on
         const viewport = strip.current!;
         const list = track.current!;
         const distance = () => Math.max(0, list.scrollWidth - viewport.clientWidth);
-        const tween = gsap.to(list, {
+        gsap.to(list, {
           x: () => -distance(), ease: 'power3.inOut',
           scrollTrigger: { trigger: viewport, start: 'center center', end: () => `+=${distance()}`,
             scrub: 0.7, pin: true, invalidateOnRefresh: true },
         });
-        pin.current = tween.scrollTrigger ?? null;
-        return () => { pin.current = null; };
       });
     }, element);
 
@@ -214,13 +211,6 @@ export default function Welcome({ onLanguage, onPlayDemo }: LanguageProps & { on
             {capabilities.map(([title, body, path]) => <li className="capability-card" key={title}>
               <svg viewBox="0 0 40 40" aria-hidden="true"><path d={path} /></svg>
               <h3>{t(title)}</h3><p>{t(body)}</p>
-              {title === 'landingVictim' && <div className="capability-links" onFocus={() => {
-                const trigger = pin.current;
-                if (trigger && trigger.progress < 1) lenisRef.current?.scrollTo(trigger.end, { immediate: true });
-              }}>
-                <a href="tel:1930">1930</a>
-                <a href="https://cybercrime.gov.in/">cybercrime.gov.in</a>
-              </div>}
             </li>)}
           </ul>
         </div>

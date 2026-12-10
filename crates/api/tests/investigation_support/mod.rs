@@ -17,7 +17,6 @@ use sqlx::{
 use tower::ServiceExt;
 
 pub const INVESTIGATOR: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
-pub const REVIEWER: &str = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
 
 struct TestStore;
 
@@ -46,7 +45,7 @@ pub async fn fixture() -> (Router, SqlitePool) {
         .await
         .unwrap();
     migrate(&pool).await.unwrap();
-    let credentials = DemoCredentials::new(INVESTIGATOR.into(), REVIEWER.into()).unwrap();
+    let credentials = DemoCredentials::new(INVESTIGATOR.into()).unwrap();
     (
         app(AppState::new_with_store(
             pool.clone(),
@@ -105,7 +104,18 @@ pub async fn get(app: &Router, case: &str, route: &str) -> Value {
     json(response).await
 }
 
-pub async fn check_reviewer(
+pub async fn remove_membership(pool: &SqlitePool, case: &str) {
+    sqlx::query(
+        "DELETE FROM case_members
+         WHERE organization_id = 'forensiciq-demo' AND case_id = ? AND actor_id = 'demo-investigator'",
+    )
+    .bind(case)
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+pub async fn check_membership(
     app: &Router,
     pool: &SqlitePool,
     case: &str,
@@ -113,18 +123,19 @@ pub async fn check_reviewer(
     expected: &Value,
 ) {
     let path = format!("/api/v1/cases/{case}/{route}");
-    let response = request(app, "GET", &path, REVIEWER, "").await;
+    remove_membership(pool, case).await;
+    let response = request(app, "GET", &path, INVESTIGATOR, "").await;
     assert_eq!(response.status(), StatusCode::NOT_FOUND);
     assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
     sqlx::query(
         "INSERT INTO case_members (organization_id, case_id, actor_id)
-         VALUES ('forensiciq-demo', ?, 'demo-reviewer')",
+         VALUES ('forensiciq-demo', ?, 'demo-investigator')",
     )
     .bind(case)
     .execute(pool)
     .await
     .unwrap();
-    let response = request(app, "GET", &path, REVIEWER, "").await;
+    let response = request(app, "GET", &path, INVESTIGATOR, "").await;
     assert_eq!(response.status(), StatusCode::OK);
     assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
     assert_eq!(&json(response).await, expected);

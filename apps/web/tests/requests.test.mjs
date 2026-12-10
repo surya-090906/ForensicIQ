@@ -6,21 +6,18 @@ import { href, parseHash } from '../src/shell/routes.ts';
 import { allowedRequestActions, isOpenRequest, requestActionLabels, requestOverdueLabel } from '../src/views/requestLogic.ts';
 import { localDueToRfc3339 } from '../src/views/taskLogic.ts';
 
-test('allowed request actions follow every status and demo role', () => {
+test('allowed request actions follow every status for the investigator', () => {
   const matrix = [
-    ['draft', ['submit'], []], ['pending_approval', [], ['approve', 'reject']],
-    ['approved', ['mock-send'], []], ['rejected', [], []], ['sent_mock', ['acknowledge'], []],
-    ['acknowledged', ['response'], []], ['responded', ['close'], []], ['closed', [], []],
+    ['draft', ['submit']], ['pending_approval', ['approve', 'reject']],
+    ['approved', ['mock-send']], ['rejected', []], ['sent_mock', ['acknowledge']],
+    ['acknowledged', ['response']], ['responded', ['close']], ['closed', []],
   ];
-  for (const [status, investigator, reviewer] of matrix) {
-    const request = { status, created_by: 'demo-investigator', approved_by: 'demo-reviewer' };
-    assert.deepEqual(allowedRequestActions(request, 'investigator'), investigator, status);
-    assert.deepEqual(allowedRequestActions(request, 'reviewer'), reviewer, status);
-    assert.deepEqual(allowedRequestActions(request, ''), [], status);
+  for (const [status, actions] of matrix) {
+    const request = { status, created_by: 'demo-investigator', approved_by: 'demo-investigator' };
+    assert.deepEqual(allowedRequestActions(request), actions, status);
   }
-  assert.deepEqual(allowedRequestActions({ status: 'draft', created_by: 'someone-else' }, 'investigator'), []);
-  assert.deepEqual(allowedRequestActions({ status: 'pending_approval', created_by: 'demo-reviewer' }, 'reviewer'), []);
-  assert.deepEqual(allowedRequestActions({ status: 'approved', approved_by: null }, 'investigator'), []);
+  assert.deepEqual(allowedRequestActions({ status: 'draft', created_by: 'someone-else' }), []);
+  assert.deepEqual(allowedRequestActions({ status: 'approved', approved_by: null }), []);
 });
 
 test('overdue wording follows the server flag and responded requests can still be closed', () => {

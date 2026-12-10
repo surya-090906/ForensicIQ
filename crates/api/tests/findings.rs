@@ -1,6 +1,6 @@
 mod investigation_support;
 
-use investigation_support::{check_reviewer, create_case, fixture, get, upload};
+use investigation_support::{check_membership, create_case, fixture, get, upload};
 use serde_json::json;
 
 #[tokio::test]
@@ -48,5 +48,5 @@ async fn findings_flag_shared_values_and_only_timestamps_with_unknown_offsets() 
     assert_eq!(items[1]["evidence_ids"], json!([second]));
     assert_eq!(items[1]["review_status"], "unreviewed");
     assert!(!items[1]["limitations"].as_str().unwrap().is_empty());
-    check_reviewer(&app, &pool, &case, "findings", &findings).await;
+    check_membership(&app, &pool, &case, "findings", &findings).await;
 }

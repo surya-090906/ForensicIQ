@@ -14,6 +14,5 @@ export const tourStops = [
   { pages: ['handover'], copy: 'The handover records work completed and questions still open.' },
   { pages: ['assistant'], copy: 'The model drafts answers from case material and humans decide what to rely on.' },
   { pages: ['playbooks'], copy: 'Playbooks offer investigation steps that you can adapt to the evidence.' },
-  { pages: ['victimList'], copy: 'The victim portal prepares local complaints and leaves official filing to the person reporting.' },
 ] as const;
 

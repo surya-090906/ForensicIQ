@@ -2,8 +2,8 @@ mod investigation_support;
 
 use axum::http::{StatusCode, header};
 use investigation_support::{
-    INVESTIGATOR, REVIEWER, check_reviewer, create_case, fixture, get, json as response_json,
-    request, upload,
+    INVESTIGATOR, check_membership, create_case, fixture, get, json as response_json, request,
+    upload,
 };
 use serde_json::json;
 
@@ -127,15 +127,7 @@ async fn corrections_require_investigator_membership_and_a_local_observation() {
     let foreign_path = format!("/api/v1/cases/{other_case}/observations/{observation}/corrections");
     let body = r#"{"content":"Synthetic correction","reason":"First reason"}"#;
 
-    assert_eq!(
-        request(&app, "POST", &path, REVIEWER, body).await.status(),
-        StatusCode::NOT_FOUND
-    );
-    check_reviewer(&app, &pool, &case, "claims", &json!([])).await;
-    assert_eq!(
-        request(&app, "POST", &path, REVIEWER, body).await.status(),
-        StatusCode::FORBIDDEN
-    );
+    check_membership(&app, &pool, &case, "claims", &json!([])).await;
     assert_eq!(
         request(&app, "POST", &foreign_path, INVESTIGATOR, body)
             .await

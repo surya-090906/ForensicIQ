@@ -7,8 +7,6 @@ const english = {
   signup: "Request access",
   useDemo: "Use demo account",
   playDemo: "Play full demo",
-  asReviewer: "as reviewer",
-  asVictim: "as victim",
   demoDisabled: "Demo mode is not enabled on this server. Start the API with FORENSICIQ_DEMO_MODE=1.",
   landingStory: "The story",
   landingCapabilities: "Capabilities",
@@ -34,8 +32,8 @@ const english = {
   landingClaimsBody: "Review draft claims alongside their citations, limitations and supporting records.",
   landingAudit: "Hash-chained audit",
   landingAuditBody: "Inspect the sequence of recorded events and verify the chain.",
-  landingVictim: "Victim portal",
-  landingVictimBody: "Prepare a complaint and find the official reporting channels for cyber fraud in India.",
+  landingHandover: "Case handover",
+  landingHandoverBody: "Assemble the evidence, open tasks, and unresolved questions for a case.",
   landingIntake: "Collect the records",
   landingIntakeBody: "Add synthetic source files and capture their provenance.",
   landingTrace: "Trace the links",
@@ -55,12 +53,10 @@ const english = {
   authShow: "Show token",
   authHide: "Hide token",
   authFailed: "Sign-in failed. Check your bearer token and make sure the local API is running.",
-  authRole: "Access needed",
-  authChooseRole: "Choose a role",
   authPreview: "Preview request",
-  authPreviewed: "Share your selected role with your case administrator to request a demo token.",
+  authPreviewed: "Contact your case administrator to request a demo token.",
   authLocal: "Run the demo locally",
-  authApiStep: "From the repository root, set FORENSICIQ_INVESTIGATOR_TOKEN and FORENSICIQ_REVIEWER_TOKEN to distinct, randomly generated 32-byte tokens encoded as hex. Start the demo API with:",
+  authApiStep: "From the repository root, set FORENSICIQ_INVESTIGATOR_TOKEN to a randomly generated 32-byte token encoded as hex. Start the demo API with:",
   authWebStep: "In another terminal, run the following from the repository root:",
   authLastStep: "Open the local URL printed by Vite and sign in with your configured token.",
   authApiCommand: "cargo run --locked -p forensiciq-api",
@@ -69,35 +65,35 @@ const english = {
 
 type PublicMessage = keyof typeof english;
 
-type DemoMessage = 'useDemo' | 'playDemo' | 'asReviewer' | 'asVictim' | 'demoDisabled';
+type DemoMessage = 'useDemo' | 'playDemo' | 'demoDisabled';
 const demoMessages = {
   en: english,
   hi: {
-    useDemo: "डेमो खाते का उपयोग करें", playDemo: "पूरा डेमो चलाएँ", asReviewer: "समीक्षक के रूप में", asVictim: "पीड़ित के रूप में",
+    useDemo: "डेमो खाते का उपयोग करें", playDemo: "पूरा डेमो चलाएँ",
     demoDisabled: "इस सर्वर पर डेमो मोड चालू नहीं है। API को FORENSICIQ_DEMO_MODE=1 के साथ शुरू करें।",
   },
   ta: {
-    useDemo: "டெமோ கணக்கைப் பயன்படுத்தவும்", playDemo: "முழு டெமோவை இயக்கவும்", asReviewer: "மதிப்பாய்வாளராக", asVictim: "பாதிக்கப்பட்டவராக",
+    useDemo: "டெமோ கணக்கைப் பயன்படுத்தவும்", playDemo: "முழு டெமோவை இயக்கவும்",
     demoDisabled: "இந்தச் சேவையகத்தில் டெமோ பயன்முறை இயக்கப்படவில்லை. FORENSICIQ_DEMO_MODE=1 உடன் API-ஐத் தொடங்கவும்.",
   },
   te: {
-    useDemo: "డెమో ఖాతాను ఉపయోగించండి", playDemo: "పూర్తి డెమోను ప్రారంభించండి", asReviewer: "సమీక్షకుడిగా", asVictim: "బాధితుడిగా",
+    useDemo: "డెమో ఖాతాను ఉపయోగించండి", playDemo: "పూర్తి డెమోను ప్రారంభించండి",
     demoDisabled: "ఈ సర్వర్‌లో డెమో మోడ్ ప్రారంభించబడలేదు. FORENSICIQ_DEMO_MODE=1 తో APIని ప్రారంభించండి.",
   },
   kn: {
-    useDemo: "ಡೆಮೋ ಖಾತೆಯನ್ನು ಬಳಸಿ", playDemo: "ಪೂರ್ಣ ಡೆಮೋವನ್ನು ಪ್ರಾರಂಭಿಸಿ", asReviewer: "ಪರಿಶೀಲಕರಾಗಿ", asVictim: "ಸಂತ್ರಸ್ತರಾಗಿ",
+    useDemo: "ಡೆಮೋ ಖಾತೆಯನ್ನು ಬಳಸಿ", playDemo: "ಪೂರ್ಣ ಡೆಮೋವನ್ನು ಪ್ರಾರಂಭಿಸಿ",
     demoDisabled: "ಈ ಸರ್ವರ್‌ನಲ್ಲಿ ಡೆಮೋ ಮೋಡ್ ಸಕ್ರಿಯವಾಗಿಲ್ಲ. FORENSICIQ_DEMO_MODE=1 ನೊಂದಿಗೆ API ಅನ್ನು ಪ್ರಾರಂಭಿಸಿ.",
   },
   ml: {
-    useDemo: "ഡെമോ അക്കൗണ്ട് ഉപയോഗിക്കുക", playDemo: "പൂർണ്ണ ഡെമോ ആരംഭിക്കുക", asReviewer: "അവലോകകനായി", asVictim: "ഇരയായി",
+    useDemo: "ഡെമോ അക്കൗണ്ട് ഉപയോഗിക്കുക", playDemo: "പൂർണ്ണ ഡെമോ ആരംഭിക്കുക",
     demoDisabled: "ഈ സെർവറിൽ ഡെമോ മോഡ് പ്രവർത്തനക്ഷമമല്ല. FORENSICIQ_DEMO_MODE=1 ഉപയോഗിച്ച് API ആരംഭിക്കുക.",
   },
   bn: {
-    useDemo: "ডেমো অ্যাকাউন্ট ব্যবহার করুন", playDemo: "সম্পূর্ণ ডেমো চালান", asReviewer: "পর্যালোচক হিসেবে", asVictim: "ভুক্তভোগী হিসেবে",
+    useDemo: "ডেমো অ্যাকাউন্ট ব্যবহার করুন", playDemo: "সম্পূর্ণ ডেমো চালান",
     demoDisabled: "এই সার্ভারে ডেমো মোড চালু নেই। FORENSICIQ_DEMO_MODE=1 দিয়ে API চালু করুন।",
   },
   mr: {
-    useDemo: "डेमो खाते वापरा", playDemo: "संपूर्ण डेमो चालवा", asReviewer: "समीक्षक म्हणून", asVictim: "पीडित म्हणून",
+    useDemo: "डेमो खाते वापरा", playDemo: "संपूर्ण डेमो चालवा",
     demoDisabled: "या सर्व्हरवर डेमो मोड सुरू नाही. FORENSICIQ_DEMO_MODE=1 वापरून API सुरू करा.",
   },
 } satisfies Record<Language, Record<DemoMessage, string>>;

@@ -1,6 +1,6 @@
 mod investigation_support;
 
-use investigation_support::{check_reviewer, create_case, fixture, get, upload};
+use investigation_support::{check_membership, create_case, fixture, get, upload};
 use serde_json::json;
 
 #[tokio::test]
@@ -65,5 +65,5 @@ async fn timeline_sorts_utc_first_and_preserves_unknown_source_order() {
     ];
     let events = [expected.as_slice(), &unknown].concat();
     assert_eq!(timeline, json!({ "events": events }));
-    check_reviewer(&app, &pool, &case, "timeline", &timeline).await;
+    check_membership(&app, &pool, &case, "timeline", &timeline).await;
 }

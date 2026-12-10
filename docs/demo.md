@@ -20,27 +20,25 @@ What to point out:
    finding, a lead only. No person node exists.
 3. Bank times convert to UTC; the chat time and receipt times stay `utc: null`,
    offset unknown, and are listed after known times.
-4. Cite an observation in a claim, correct it, and see the claim go stale; the
-   reviewer cannot approve until it is revalidated.
+4. Cite an observation in a claim and correct it to make the claim stale. The
+   investigator revalidates it before approving it with a reason.
 
 ## Demo mode
 
 Set `FORENSICIQ_DEMO_MODE=1` in the API server's environment for a local
 demo using synthetic data only. The server listens on loopback.
 `GET /api/v1/demo/session` requires no authentication and returns the configured
-investigator and reviewer tokens and the optional victim token (or `null`),
-with `Cache-Control: no-store`. Cases created through `POST /api/v1/cases`
-automatically include the demo reviewer as a member.
+investigator token as `{"investigator_token":"..."}` with
+`Cache-Control: no-store`.
 
 Leaving the flag unset or setting it to any other value disables demo mode.
-The session endpoint then returns 404, and new cases receive the usual
-investigator membership.
+The session endpoint then returns `404`. New cases receive investigator
+membership in either mode.
 
 ## Rich demo seed
 
-With the local API running, set `FORENSICIQ_INVESTIGATOR_TOKEN` and
-`FORENSICIQ_REVIEWER_TOKEN` to match its configuration. Set
-`FORENSICIQ_VICTIM_TOKEN` if the API has the victim portal enabled. From the
+With the local API running, set `FORENSICIQ_INVESTIGATOR_TOKEN` to match its
+configuration. From the
 worktree root, run this in Windows PowerShell 5.1 or later.
 
 ```powershell
@@ -62,16 +60,9 @@ transactions, five tasks, and two fictional institution requests.
 - Recovery shows a confirmed refund and an active hold. The held amount
   remains outstanding. The ledger also includes debit entries with no
   recovery allocations.
-- When configured, the victim account submits a separate synthetic complaint
-  visible in the victim portal and staff inbox. Opening a complaint as a case
-  would create a separate case with a fixed title.
 
-The API has no reviewer assignment endpoint. If the reviewer has access to the
-seed case, including through demo mode when the case is created, the script
-approves two claims and advances both requests through the local
-`mock-send` transition. Otherwise the revalidated claim stays draft and the
-requests stay pending approval. Rerun after reviewer membership is configured
-in your local demo deployment.
+The script explicitly approves two claims and both institution requests with
+recorded reasons, then runs the local `mock-send` transition for each request.
 
 Rerunning resumes the same seed case. Evidence uploads reuse idempotency keys,
 and the script checks saved records and allocations before repeating writes.

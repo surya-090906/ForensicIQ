@@ -2,14 +2,12 @@
 mod investigation_support;
 
 use axum::http::{StatusCode, header};
-use investigation_support::{
-    INVESTIGATOR, REVIEWER, create_case, fixture, get, json, request, upload,
-};
+use investigation_support::{INVESTIGATOR, create_case, fixture, get, json, request, upload};
 use serde_json::{Value, json};
 
 #[tokio::test]
 async fn handover_projects_the_current_case_snapshot() {
-    let (app, pool) = fixture().await;
+    let (app, _) = fixture().await;
     let case = create_case(&app).await;
     let base = format!("/api/v1/cases/{case}");
     let post = async |route: &str, actor, body: Value, status| {
@@ -41,24 +39,10 @@ async fn handover_projects_the_current_case_snapshot() {
         .await,
     )
     .await;
-    assert_eq!(
-        request(&app, "GET", &format!("{base}/handover"), REVIEWER, "")
-            .await
-            .status(),
-        StatusCode::NOT_FOUND
-    );
-    sqlx::query(
-        "INSERT INTO case_members (organization_id, case_id, actor_id)
-                 VALUES ('forensiciq-demo', ?, 'demo-reviewer')",
-    )
-    .bind(&case)
-    .execute(&pool)
-    .await
-    .unwrap();
     let claim_id = claim["id"].as_str().unwrap();
     post(
         &format!("claims/{claim_id}/review"),
-        REVIEWER,
+        INVESTIGATOR,
         json!({"decision": "approve", "reason": "Synthetic review"}),
         StatusCode::NO_CONTENT,
     )
@@ -137,7 +121,7 @@ async fn handover_projects_the_current_case_snapshot() {
     )
     .await;
 
-    let response = request(&app, "GET", &format!("{base}/handover"), REVIEWER, "").await;
+    let response = request(&app, "GET", &format!("{base}/handover"), INVESTIGATOR, "").await;
     assert_eq!(response.status(), StatusCode::OK);
     assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
     let handover = json(response).await;

@@ -6,8 +6,8 @@ use axum::{
     response::Response,
 };
 use investigation_support::{
-    INVESTIGATOR, REVIEWER, check_reviewer, create_case, fixture, get, json as response_json,
-    request, upload,
+    INVESTIGATOR, check_membership, create_case, fixture, get, json as response_json, request,
+    upload,
 };
 use serde_json::{Value, json};
 use sqlx::SqlitePool;
@@ -210,7 +210,7 @@ async fn compares_sources_and_rules_without_writing_to_the_case() {
 }
 
 #[tokio::test]
-async fn validates_scope_and_allows_assigned_reviewers() {
+async fn validates_scope_and_applies_exclusions() {
     let (app, pool) = fixture().await;
     let case = create_case(&app).await;
     let other = create_case(&app).await;
@@ -235,33 +235,15 @@ async fn validates_scope_and_allows_assigned_reviewers() {
         );
     }
     let body = exclusions(&[&own], &[]);
-    assert_eq!(
-        post(&app, &case, "what-if", REVIEWER, body.clone())
-            .await
-            .status(),
-        StatusCode::NOT_FOUND
-    );
     let graph = get(&app, &case, "graph").await;
-    check_reviewer(&app, &pool, &case, "graph", &graph).await;
-    let result = scenario(&app, &case, REVIEWER, body).await;
+    check_membership(&app, &pool, &case, "graph", &graph).await;
+    let result = scenario(&app, &case, INVESTIGATOR, body).await;
     assert_eq!(
         result["diff"]["graph"],
         json!({
             "nodes_removed": [format!("evidence:{own}"), "identifier:email:demo@example.com"],
             "nodes_no_longer_shared": [], "edges_removed": 1
         })
-    );
-    assert_eq!(
-        post(
-            &app,
-            &other,
-            "what-if",
-            REVIEWER,
-            exclusions(&[&foreign], &[])
-        )
-        .await
-        .status(),
-        StatusCode::NOT_FOUND
     );
 
     upload(&app, &case, "second.txt", "Confirmed demo@example.com").await;

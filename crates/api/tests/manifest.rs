@@ -14,7 +14,6 @@ use tower::ServiceExt;
 use uuid::Uuid;
 
 const INVESTIGATOR: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
-const REVIEWER: &str = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
 
 struct Fixture {
     app: Router,
@@ -37,7 +36,7 @@ impl Fixture {
             .await
             .unwrap();
         migrate(&pool).await.unwrap();
-        let credentials = DemoCredentials::new(INVESTIGATOR.into(), REVIEWER.into()).unwrap();
+        let credentials = DemoCredentials::new(INVESTIGATOR.into()).unwrap();
         let app = app(AppState::new_with_store(
             pool.clone(),
             credentials,
@@ -160,8 +159,18 @@ async fn manifest_is_ordered_recomputable_and_scoped() {
     .unwrap();
     let other_case = fixture.create_case().await;
     fixture.ingest(&other_case, "other.txt").await;
+    sqlx::query(
+        "DELETE FROM case_members WHERE organization_id = 'forensiciq-demo' AND case_id = ?",
+    )
+    .bind(case.rsplit('/').next().unwrap())
+    .execute(&fixture.pool)
+    .await
+    .unwrap();
     assert_eq!(
-        fixture.request("GET", &path, REVIEWER, "").await.status(),
+        fixture
+            .request("GET", &path, INVESTIGATOR, "")
+            .await
+            .status(),
         StatusCode::NOT_FOUND
     );
     let draft = format!(
@@ -169,12 +178,15 @@ async fn manifest_is_ordered_recomputable_and_scoped() {
         first["id"].as_str().unwrap()
     );
     assert_eq!(
-        fixture.request("POST", &draft, REVIEWER, "").await.status(),
+        fixture
+            .request("POST", &draft, INVESTIGATOR, "")
+            .await
+            .status(),
         StatusCode::NOT_FOUND
     );
     sqlx::query(
         "INSERT INTO case_members (organization_id, case_id, actor_id)
-                 VALUES ('forensiciq-demo', ?, 'demo-reviewer')",
+                 VALUES ('forensiciq-demo', ?, 'demo-investigator')",
     )
     .bind(case.rsplit('/').next().unwrap())
     .execute(&fixture.pool)
@@ -182,7 +194,7 @@ async fn manifest_is_ordered_recomputable_and_scoped() {
     .unwrap();
 
     let manifest = payload(
-        fixture.request("GET", &path, REVIEWER, "").await,
+        fixture.request("GET", &path, INVESTIGATOR, "").await,
         StatusCode::OK,
     )
     .await;
@@ -206,10 +218,6 @@ async fn manifest_is_ordered_recomputable_and_scoped() {
     assert_eq!(
         manifest["audit"],
         json!({"last_sequence": 3, "chain_valid": true})
-    );
-    assert_eq!(
-        fixture.request("POST", &draft, REVIEWER, "").await.status(),
-        StatusCode::FORBIDDEN
     );
 
     let evidence_id = items[0]["id"].as_str().unwrap();

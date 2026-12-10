@@ -7,15 +7,7 @@ use sqlx::sqlite::{SqliteConnectOptions, SqlitePoolOptions};
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn Error>> {
     let model = OpenAiCompatible::from_env()?;
-    let credentials = DemoCredentials::new(
-        env::var("FORENSICIQ_INVESTIGATOR_TOKEN")?,
-        env::var("FORENSICIQ_REVIEWER_TOKEN")?,
-    )?;
-    let credentials = match env::var("FORENSICIQ_VICTIM_TOKEN") {
-        Ok(token) => credentials.with_victim(token)?,
-        Err(env::VarError::NotPresent) => credentials,
-        Err(error) => return Err(error.into()),
-    };
+    let credentials = DemoCredentials::new(env::var("FORENSICIQ_INVESTIGATOR_TOKEN")?)?;
     tokio::fs::create_dir_all("data").await?;
     let pool = SqlitePoolOptions::new()
         .connect_with(

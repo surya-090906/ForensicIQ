@@ -7,7 +7,7 @@ unknown cases receive `404`.
 
 ## POST
 
-Investigators may submit receipts. Assigned reviewers receive `403`. Send
+The investigator may submit receipts. Send
 JSON up to 8 KiB with the fields shown below. `occurred_at` is optional and
 accepts null or raw text. Strings are trimmed. Provider and reference each
 have 1 to 100 characters, currency is three ASCII letters normalized to
@@ -30,7 +30,7 @@ and its sources.
 
 ## GET
 
-Investigators and assigned reviewers receive `200` with
+The investigator receives `200` with
 `{"transactions":[],"open_exceptions":[]}`, with each array ordered by
 `created_at`, then `id`. Each canonical transaction includes `sources`
 ordered by `observation_id`, with `observation_id`, `evidence_id`, and

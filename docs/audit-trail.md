@@ -7,7 +7,7 @@ replays leave the trail unchanged. SQLite triggers reject updates, deletions,
 and replacement of an existing event. Cases created before migration 0011
 start with an empty trail and receive sequence 1 on their first audited write.
 
-Investigators and assigned reviewers can use both routes. Non-members and
+The investigator can use both routes. Non-members and
 unknown cases get `404`. Responses include `Cache-Control: no-store`.
 
 - `GET /api/v1/cases/{id}/audit?after=0&limit=50` returns
