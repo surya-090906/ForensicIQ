@@ -81,6 +81,7 @@ impl DemoCredentials {
 pub struct AppState {
     pool: SqlitePool,
     credentials: Arc<DemoCredentials>,
+    demo_mode: bool,
     store: Arc<dyn EvidenceStore>,
     model: Option<Arc<dyn model::ModelProvider>>,
 }
@@ -102,9 +103,15 @@ impl AppState {
         Self {
             pool,
             credentials: Arc::new(credentials),
+            demo_mode: false,
             store,
             model: None,
         }
+    }
+
+    pub fn with_demo_mode(mut self, enabled: bool) -> Self {
+        self.demo_mode = enabled;
+        self
     }
 
     pub fn with_model_provider(mut self, provider: Arc<dyn model::ModelProvider>) -> Self {
@@ -190,7 +197,13 @@ pub async fn migrate(pool: &SqlitePool) -> Result<(), sqlx::migrate::MigrateErro
 }
 
 pub fn app(state: AppState) -> Router {
-    Router::new()
+    let router = Router::new();
+    let router = if state.demo_mode {
+        router.route("/api/v1/demo/session", get(demo_session))
+    } else {
+        router
+    };
+    router
         .route(
             "/api/v1/cases",
             get(list_cases)
@@ -324,6 +337,14 @@ pub fn app(state: AppState) -> Router {
         .with_state(state)
 }
 
+async fn demo_session(State(state): State<AppState>) -> Json<serde_json::Value> {
+    Json(serde_json::json!({
+        "investigator_token": state.credentials.investigator,
+        "reviewer_token": state.credentials.reviewer,
+        "victim_token": state.credentials.victim,
+    }))
+}
+
 async fn no_store(request: Request, next: Next) -> Response {
     let mut response = next.run(request).await;
     response
@@ -374,6 +395,9 @@ async fn create_case(
 
     let mut transaction = state.pool.begin().await.map_err(database_error)?;
     let case = insert_case(&mut transaction, &actor, title, purpose).await?;
+    if state.demo_mode {
+        insert_case_member(&mut transaction, &case.id, &Actor::Reviewer).await?;
+    }
     transaction.commit().await.map_err(database_error)?;
     Ok((StatusCode::CREATED, Json(case)))
 }
@@ -396,15 +420,24 @@ async fn insert_case(
     .fetch_one(&mut *db)
     .await
     .map_err(database_error)?;
-    sqlx::query("INSERT INTO case_members (organization_id, case_id, actor_id) VALUES (?, ?, ?)")
-        .bind(DEMO_ORGANIZATION)
-        .bind(&id)
-        .bind(actor.id())
-        .execute(&mut *db)
-        .await
-        .map_err(database_error)?;
+    insert_case_member(db, &id, actor).await?;
     crate::audit::record(db, &id, actor.id(), "case.created", "case", &id, "").await?;
     Ok(case)
+}
+
+async fn insert_case_member(
+    db: &mut SqliteConnection,
+    case_id: &str,
+    actor: &Actor,
+) -> Result<(), StatusCode> {
+    sqlx::query("INSERT INTO case_members (organization_id, case_id, actor_id) VALUES (?, ?, ?)")
+        .bind(DEMO_ORGANIZATION)
+        .bind(case_id)
+        .bind(actor.id())
+        .execute(db)
+        .await
+        .map_err(database_error)?;
+    Ok(())
 }
 
 async fn get_case(
