@@ -6,6 +6,8 @@ use axum::{
     http::StatusCode,
 };
 use serde::Serialize;
+
+use crate::evidence::identifiers::{display_value, subject_id};
 use sqlx::SqliteConnection;
 use uuid::Uuid;
 
@@ -76,9 +78,11 @@ pub(crate) async fn load_findings(
     let mut findings = Vec::new();
     for ((kind, value), evidence_ids) in identifiers {
         if evidence_ids.len() >= 2 {
+            let subject = subject_id(&kind, &value);
+            let value = display_value(&kind, &value);
             findings.push(Finding {
                 rule_id: "shared-identifier",
-                subject: format!("identifier:{kind}:{value}"),
+                subject,
                 summary: format!("{value} appears in {} evidence items", evidence_ids.len()),
                 observed: vec![value],
                 evidence_ids,

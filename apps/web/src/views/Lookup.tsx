@@ -12,6 +12,11 @@ const kindLabels: Record<IdentifierKind, string> = {
   ipv4: 'IPv4',
   url: 'URL',
   timestamp: 'Timestamp',
+  upi_id: 'UPI ID',
+  transaction_id: 'Transaction ID',
+  ifsc: 'IFSC',
+  account_number: 'Account number',
+  amount: 'Amount (INR)',
 };
 
 export function LookupView({ token, caseId }: { token: string; caseId: string }) {

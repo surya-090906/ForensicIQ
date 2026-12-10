@@ -10,6 +10,8 @@ const MAX_PARSE_DETAIL: usize = 300;
 #[derive(Clone, Copy)]
 pub(crate) enum Format {
     Csv,
+    Tsv,
+    Pdf,
     Json,
     Text,
 }
@@ -18,6 +20,8 @@ impl Format {
     pub(crate) fn media_type(self) -> &'static str {
         match self {
             Self::Csv => "text/csv",
+            Self::Tsv => "text/tab-separated-values",
+            Self::Pdf => "application/pdf",
             Self::Json => "application/json",
             Self::Text => "text/plain",
         }
@@ -26,6 +30,8 @@ impl Format {
     pub(crate) fn parser_version(self) -> &'static str {
         match self {
             Self::Csv => "csv@1",
+            Self::Tsv => "tsv@1",
+            Self::Pdf => "pdf@1",
             Self::Json => "json@1",
             Self::Text => "text@1",
         }
@@ -58,7 +64,14 @@ impl ParseStatus {
 pub(crate) fn parse(format: Format, text: &str) -> (ParseStatus, Option<String>, Vec<Draft>) {
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     let (mut status, mut detail, mut drafts) = match format {
-        Format::Csv => match parse_csv(text) {
+        Format::Csv | Format::Tsv => match parse_table(
+            text,
+            if matches!(format, Format::Tsv) {
+                '\t'
+            } else {
+                ','
+            },
+        ) {
             Ok(drafts) => (ParseStatus::Parsed, None, drafts),
             Err(message) => (ParseStatus::Failed, Some(message), Vec::new()),
         },
@@ -66,6 +79,7 @@ pub(crate) fn parse(format: Format, text: &str) -> (ParseStatus, Option<String>,
             Ok(drafts) => (ParseStatus::Parsed, None, drafts),
             Err(message) => (ParseStatus::Failed, Some(message), Vec::new()),
         },
+        Format::Pdf => return parse_pdf(text.as_bytes()),
         Format::Text => (ParseStatus::Parsed, None, parse_text(text)),
     };
     if drafts.len() > MAX_OBSERVATIONS {
@@ -76,6 +90,67 @@ pub(crate) fn parse(format: Format, text: &str) -> (ParseStatus, Option<String>,
         ));
     }
     (status, detail.map(truncate_detail), drafts)
+}
+
+pub(crate) fn parse_pdf(bytes: &[u8]) -> (ParseStatus, Option<String>, Vec<Draft>) {
+    match std::panic::catch_unwind(|| pdf_drafts(bytes)) {
+        Ok(Ok(result)) => result,
+        Ok(Err(reason)) => (ParseStatus::Failed, Some(reason), Vec::new()),
+        Err(_) => (
+            ParseStatus::Failed,
+            Some("PDF parser rejected malformed input".to_owned()),
+            Vec::new(),
+        ),
+    }
+}
+
+fn pdf_drafts(bytes: &[u8]) -> Result<(ParseStatus, Option<String>, Vec<Draft>), String> {
+    const MAX_PAGES: usize = 50;
+    const MAX_TEXT_BYTES: usize = 512 * 1024;
+    const MAX_DECOMPRESSED: usize = 1024 * 1024;
+    let document = lopdf::Document::load_mem_with_options(
+        bytes,
+        lopdf::LoadOptions {
+            strict: true,
+            ..lopdf::LoadOptions::with_max_decompressed_size(MAX_DECOMPRESSED)
+        },
+    )
+    .map_err(|_| "invalid PDF structure".to_owned())?;
+    let pages = document.page_iter().take(MAX_PAGES + 1).count();
+    if pages > MAX_PAGES {
+        return Err(format!("PDF exceeds the {MAX_PAGES}-page limit"));
+    }
+    let mut drafts = Vec::new();
+    let mut remaining = MAX_TEXT_BYTES;
+    for page in 1..=pages {
+        let text = document
+            .extract_text_with_limit(&[page as u32], MAX_DECOMPRESSED)
+            .map_err(|_| format!("could not extract PDF text on page {page}"))?;
+        for (line, content) in text.lines().enumerate() {
+            if content.trim().is_empty() {
+                continue;
+            }
+            if content.len() > remaining || drafts.len() == MAX_OBSERVATIONS {
+                if drafts.is_empty() {
+                    return Err("PDF text exceeds the extraction limit".to_owned());
+                }
+                return Ok((
+                    ParseStatus::Truncated,
+                    Some("PDF text or observation limit reached".to_owned()),
+                    drafts,
+                ));
+            }
+            remaining -= content.len();
+            drafts.push(Draft {
+                locator: format!("page:{page}/line:{}", line + 1),
+                content: Value::String(content.to_owned()).to_string(),
+            });
+        }
+    }
+    if drafts.is_empty() {
+        return Err("PDF has no extractable text layer".to_owned());
+    }
+    Ok((ParseStatus::Parsed, None, drafts))
 }
 
 fn truncate_detail(mut message: String) -> String {
@@ -117,8 +192,8 @@ fn parse_json(text: &str) -> Result<Vec<Draft>, String> {
     Ok(drafts)
 }
 
-fn parse_csv(text: &str) -> Result<Vec<Draft>, String> {
-    let records = parse_csv_records(text)?;
+fn parse_table(text: &str, delimiter: char) -> Result<Vec<Draft>, String> {
+    let records = parse_csv_records(text, delimiter)?;
     let Some((header, rows)) = records.split_first() else {
         return Err("CSV is empty".to_owned());
     };
@@ -159,7 +234,7 @@ fn parse_csv(text: &str) -> Result<Vec<Draft>, String> {
 }
 
 /// RFC 4180-style records: quoted fields may contain commas, quotes, and newlines.
-fn parse_csv_records(input: &str) -> Result<Vec<Vec<String>>, String> {
+fn parse_csv_records(input: &str, delimiter: char) -> Result<Vec<Vec<String>>, String> {
     let mut records = Vec::new();
     let mut record = Vec::new();
     let mut field = String::new();
@@ -182,7 +257,7 @@ fn parse_csv_records(input: &str) -> Result<Vec<Vec<String>>, String> {
             }
             continue;
         }
-        if quoted && !matches!(character, ',' | '\r' | '\n') {
+        if quoted && character != delimiter && !matches!(character, '\r' | '\n') {
             return Err(format!(
                 "unexpected character after a closing quote in record {}",
                 records.len() + 1
@@ -199,7 +274,7 @@ fn parse_csv_records(input: &str) -> Result<Vec<Vec<String>>, String> {
                     records.len() + 1
                 ));
             }
-            ',' => {
+            c if c == delimiter => {
                 record.push(std::mem::take(&mut field));
                 quoted = false;
             }
@@ -232,11 +307,26 @@ fn parse_csv_records(input: &str) -> Result<Vec<Vec<String>>, String> {
 mod tests {
     use super::*;
 
+    fn parse_csv(text: &str) -> Result<Vec<Draft>, String> {
+        parse_table(text, ',')
+    }
+
+    #[test]
+    fn tsv_preserves_row_numbers_and_commas_inside_fields() {
+        let (status, _, drafts) = parse(Format::Tsv, "id\tnote\n1\tfee, confirmed\n\n2\tother");
+        assert!(matches!(status, ParseStatus::Parsed));
+        assert_eq!(drafts[0].locator, "row:2");
+        assert_eq!(drafts[1].locator, "row:4");
+        assert!(drafts[0].content.contains("fee, confirmed"));
+    }
+
     #[test]
     fn csv_records_keep_quoted_commas_newlines_and_escaped_quotes() {
-        let records =
-            parse_csv_records("id,note\n1,\"refund, \"\"confirmed\"\"\"\n2,\"line\nbreak\"\n")
-                .unwrap();
+        let records = parse_csv_records(
+            "id,note\n1,\"refund, \"\"confirmed\"\"\"\n2,\"line\nbreak\"\n",
+            ',',
+        )
+        .unwrap();
         assert_eq!(
             records,
             vec![

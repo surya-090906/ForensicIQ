@@ -4,6 +4,7 @@ use axum::{
     http::StatusCode,
 };
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use sqlx::{QueryBuilder, Sqlite, SqlitePool};
 use uuid::Uuid;
 
@@ -27,6 +28,34 @@ pub(crate) struct Identifier {
     locator: String,
 }
 
+pub(crate) fn display_value(kind: &str, value: &str) -> String {
+    if kind == "account_number" {
+        let suffix = value
+            .get(value.len().saturating_sub(4)..)
+            .unwrap_or_default();
+        format!("****{suffix}")
+    } else {
+        value.to_owned()
+    }
+}
+
+pub(crate) fn subject_id(kind: &str, value: &str) -> String {
+    if kind == "account_number" {
+        format!("identifier:{kind}:{}", hex::encode(Sha256::digest(value)))
+    } else {
+        format!("identifier:{kind}:{value}")
+    }
+}
+
+impl Identifier {
+    fn mask_account(&mut self) {
+        if self.kind == "account_number" {
+            self.raw = display_value(&self.kind, &self.raw);
+            self.normalized = display_value(&self.kind, &self.normalized);
+        }
+    }
+}
+
 pub(crate) async fn exact_matches(
     pool: &SqlitePool,
     case_id: &str,
@@ -34,7 +63,7 @@ pub(crate) async fn exact_matches(
     evidence_id: Option<&str>,
     filename_pattern: Option<&str>,
 ) -> sqlx::Result<Vec<Identifier>> {
-    let Some((kind, normalized)) = ["email", "phone", "ipv4", "url"]
+    let Some((kind, normalized)) = ["email", "phone", "ipv4", "url", "upi_id", "ifsc", "amount"]
         .into_iter()
         .find_map(|kind| extract::normalize(kind, value).map(|value| (kind, value)))
     else {
@@ -97,11 +126,12 @@ pub(crate) async fn list_identifiers(
             sql.push(" AND normalized = ").push_bind(normalized);
         }
     }
-    let items = sql
+    let mut items: Vec<Identifier> = sql
         .push(" ORDER BY kind, normalized, evidence_id, locator LIMIT 500")
         .build_query_as()
         .fetch_all(&state.pool)
         .await
         .map_err(database_error)?;
+    items.iter_mut().for_each(Identifier::mask_account);
     Ok(Json(Identifiers { items }))
 }

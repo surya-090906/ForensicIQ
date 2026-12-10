@@ -110,20 +110,25 @@ pub(crate) async fn ingest_evidence(
     Query(query): Query<IngestQuery>,
     headers: HeaderMap,
     body: Bytes,
-) -> Result<(StatusCode, Json<Evidence>), StatusCode> {
+) -> Result<(StatusCode, Json<Evidence>), axum::response::ErrorResponse> {
     let case_id = Uuid::parse_str(&case_id)
         .map_err(|_| StatusCode::NOT_FOUND)?
         .to_string();
     require_member(&state.pool, &case_id, &actor).await?;
     if !matches!(actor, Actor::Investigator) {
-        return Err(StatusCode::FORBIDDEN);
+        return Err(StatusCode::FORBIDDEN.into());
     }
 
     let filename = query.filename.trim();
-    let format = format_from_filename(filename)?;
+    let format = format_from_filename(filename).map_err(|status| {
+        (
+            status,
+            "Use a valid filename ending in .csv, .tsv, .txt, .log, .md, .json, or .pdf",
+        )
+    })?;
     let idempotency_key = idempotency_key(&headers)?;
     if body.is_empty() {
-        return Err(StatusCode::UNPROCESSABLE_ENTITY);
+        return Err(StatusCode::UNPROCESSABLE_ENTITY.into());
     }
     let sha256 = hex::encode(Sha256::digest(&body));
 
@@ -132,19 +137,32 @@ pub(crate) async fn ingest_evidence(
             find_idempotent(&state.pool, key).await?
     {
         if stored_case != case_id || stored_filename != filename || stored_sha256 != sha256 {
-            return Err(StatusCode::CONFLICT);
+            return Err(StatusCode::CONFLICT.into());
         }
         let evidence = load_evidence(&state.pool, &case_id, &evidence_id).await?;
         return Ok((StatusCode::OK, Json(evidence)));
     }
 
-    let (parse_status, parse_detail, drafts) = match std::str::from_utf8(&body) {
-        Ok(text) => parse(format, text),
-        Err(_) => (
-            ParseStatus::Failed,
-            Some("input is not valid UTF-8".to_owned()),
-            Vec::new(),
-        ),
+    let (parse_status, parse_detail, drafts) = if matches!(format, Format::Pdf) {
+        let pdf = body.clone();
+        tokio::task::spawn_blocking(move || parse::parse_pdf(&pdf))
+            .await
+            .unwrap_or_else(|_| {
+                (
+                    ParseStatus::Failed,
+                    Some("PDF parsing task failed".to_owned()),
+                    Vec::new(),
+                )
+            })
+    } else {
+        match std::str::from_utf8(&body) {
+            Ok(text) => parse(format, text),
+            Err(_) => (
+                ParseStatus::Failed,
+                Some("input is not valid UTF-8".to_owned()),
+                Vec::new(),
+            ),
+        }
     };
 
     let evidence_id = Uuid::new_v4().to_string();
@@ -156,7 +174,7 @@ pub(crate) async fn ingest_evidence(
         .await
         .is_err()
     {
-        return Err(StatusCode::SERVICE_UNAVAILABLE);
+        return Err(StatusCode::SERVICE_UNAVAILABLE.into());
     }
 
     let new = NewEvidence {
@@ -178,26 +196,26 @@ pub(crate) async fn ingest_evidence(
         Err(PersistError::IdempotencyConflict) => {
             let _ = state.store.delete(storage_key.clone()).await;
             let Some(key) = idempotency_key.as_deref() else {
-                return Err(StatusCode::INTERNAL_SERVER_ERROR);
+                return Err(StatusCode::INTERNAL_SERVER_ERROR.into());
             };
             let Some((stored_case, evidence_id, stored_filename, stored_sha256)) =
                 find_idempotent(&state.pool, key).await?
             else {
-                return Err(StatusCode::CONFLICT);
+                return Err(StatusCode::CONFLICT.into());
             };
             if stored_case != case_id || stored_filename != filename || stored_sha256 != sha256 {
-                return Err(StatusCode::CONFLICT);
+                return Err(StatusCode::CONFLICT.into());
             }
             let evidence = load_evidence(&state.pool, &case_id, &evidence_id).await?;
             Ok((StatusCode::OK, Json(evidence)))
         }
         Err(PersistError::Audit(status)) => {
             let _ = state.store.delete(storage_key.clone()).await;
-            Err(status)
+            Err(status.into())
         }
         Err(PersistError::Database) => {
             let _ = state.store.delete(storage_key.clone()).await;
-            Err(StatusCode::INTERNAL_SERVER_ERROR)
+            Err(StatusCode::INTERNAL_SERVER_ERROR.into())
         }
     }
 }
@@ -478,7 +496,9 @@ pub(crate) fn format_from_filename(filename: &str) -> Result<Format, StatusCode>
     match extension.as_deref() {
         Some("csv") => Ok(Format::Csv),
         Some("json") => Ok(Format::Json),
-        Some("txt") => Ok(Format::Text),
+        Some("txt" | "log" | "md") => Ok(Format::Text),
+        Some("tsv") => Ok(Format::Tsv),
+        Some("pdf") => Ok(Format::Pdf),
         _ => Err(StatusCode::UNPROCESSABLE_ENTITY),
     }
 }

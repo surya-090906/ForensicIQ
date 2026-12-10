@@ -463,7 +463,7 @@ async fn ingestion_rejects_unsupported_inputs_and_scopes_access() {
     let detail_path = format!("{evidence_path}/{}", evidence["id"].as_str().unwrap());
 
     assert_eq!(
-        ingest(&fixture.app, &case_id, "notes.pdf", NOTES)
+        ingest(&fixture.app, &case_id, "notes.exe", NOTES)
             .await
             .status(),
         StatusCode::UNPROCESSABLE_ENTITY
@@ -621,4 +621,63 @@ async fn oversized_uploads_are_rejected_before_parsing() {
     let body = "a".repeat(2 * 1024 * 1024 + 1);
     let response = ingest(&fixture.app, &case_id, "big.txt", &body).await;
     assert_eq!(response.status(), StatusCode::PAYLOAD_TOO_LARGE);
+}
+
+#[tokio::test]
+async fn pdf_text_layer_and_parse_failure_keep_custody() {
+    use std::fmt::Write as _;
+
+    let fixture = fixture().await;
+    let case_id = create_case(&fixture.app).await;
+    let stream = "BT /F1 12 Tf 10 20 Td (Synthetic PDF text) Tj ET";
+    let mut pdf = "%PDF-1.4\n".to_owned();
+    let objects = [
+        "<< /Type /Catalog /Pages 2 0 R >>".to_owned(),
+        "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_owned(),
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>".to_owned(),
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>".to_owned(),
+        format!("<< /Length {} >>\nstream\n{stream}\nendstream", stream.len()),
+    ];
+    let mut offsets = Vec::new();
+    for (index, object) in objects.iter().enumerate() {
+        offsets.push(pdf.len());
+        writeln!(pdf, "{} 0 obj\n{object}\nendobj", index + 1).unwrap();
+    }
+    let xref = pdf.len();
+    pdf.push_str("xref\n0 6\n0000000000 65535 f \n");
+    for offset in offsets {
+        writeln!(pdf, "{offset:010} 00000 n ").unwrap();
+    }
+    writeln!(
+        pdf,
+        "trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF"
+    )
+    .unwrap();
+
+    let no_text = pdf.replace("Tj ET", "  ET ");
+    for (filename, body, status, count) in [
+        ("valid.pdf", pdf.as_str(), "parsed", 1),
+        ("no-text.pdf", no_text.as_str(), "failed", 0),
+        ("bad.pdf", "%PDF-1.4\nmalformed", "failed", 0),
+    ] {
+        let response = ingest(&fixture.app, &case_id, filename, body).await;
+        assert_eq!(response.status(), StatusCode::CREATED);
+        let evidence = json(response).await;
+        assert_eq!(
+            evidence["sha256"],
+            hex::encode(Sha256::digest(body.as_bytes()))
+        );
+        assert_eq!(evidence["parse_status"], status);
+        assert_eq!(evidence["observation_count"], count);
+        let id = evidence["id"].as_str().unwrap();
+        let path = format!("/api/v1/cases/{case_id}/evidence/{id}");
+        let detail = json(send(&fixture.app, "GET", &path, Some(INVESTIGATOR), "").await).await;
+        assert_eq!(detail["custody_events"][0]["kind"], "collected");
+        if count == 1 {
+            assert_eq!(detail["observations"][0]["locator"], "page:1/line:1");
+        } else {
+            assert!(evidence["parse_detail"].is_string());
+            assert_eq!(detail["observations"], json!([]));
+        }
+    }
 }
