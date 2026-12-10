@@ -12,13 +12,15 @@ import { navigationPages } from './shell/navGroups';
 import { Palette } from './shell/Palette';
 import { clearPreferences, preferenceKeys, readPreference, readSidebar, saveSidebar, themes, writePreference } from './shell/preferences';
 import type { Preferences } from './shell/preferences';
-import { casePages, href, parseHash, searchHref } from './shell/routes';
-import type { Page, Route } from './shell/routes';
+import { casePages, href, isPublicPage, parseHash, searchHref } from './shell/routes';
+import type { Page, Route, ShellPage } from './shell/routes';
 import { ErrorState, LoadingSkeleton, useLoad } from './ui';
 import type { DemoRole } from './views/Investigation';
 import './styles.css';
 import './shell/shell.css';
 
+const Welcome = lazy(() => import('./landing/Welcome'));
+const Auth = lazy(() => import('./landing/Auth'));
 const Assistant = lazy(() => import('./views/Assistant').then((module) => ({ default: module.Assistant })));
 const AuditView = lazy(() => import('./views/Audit').then((module) => ({ default: module.AuditView })));
 const AuthenticityView = lazy(() => import('./views/Authenticity').then((module) => ({ default: module.AuthenticityView })));
@@ -60,6 +62,18 @@ function App() {
       speech: isLanguage(speech) ? speech : defaults.speech,
     };
   });
+  const [hash, setHash] = useState(() => window.location.hash);
+  const [credential, setCredential] = useState('');
+  const [verified, setVerified] = useState<{ credential: string; victim: boolean }>();
+  useEffect(() => {
+    const onHash = () => {
+      if (!window.location.hash) window.history.replaceState(window.history.state, '', href('welcome'));
+      setHash(window.location.hash);
+    };
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
+
   const { language, theme } = preferences;
   const locale = useMemo(() => localeTools(language), [language]);
   useEffect(() => {
@@ -74,22 +88,35 @@ function App() {
     writePreference(preferenceKeys[key], String(value));
   }
 
+  const requestedRoute = parseHash(hash);
+  const { page } = requestedRoute;
   return <Locale.Provider value={locale}>
-    <Shell preferences={preferences} changePreference={changePreference} resetPreferences={() => setPreferences(defaults)} />
+    {isPublicPage(page) ?
+      <Suspense fallback={<p role="status">{locale.t('loading')}</p>}>
+        {page === 'welcome' ? <Welcome onLanguage={(value) => changePreference('language', value)} /> :
+          <Auth key={page} page={page} onLanguage={(value) => changePreference('language', value)}
+            onConnect={(token, victim) => { setVerified({ credential: token, victim }); setCredential(token); }} />}
+      </Suspense> :
+      <Shell preferences={preferences} changePreference={changePreference} resetPreferences={() => setPreferences(defaults)}
+        hash={hash} requestedRoute={{ ...requestedRoute, page }} credential={credential} verified={verified}
+        setCredential={(token) => { setVerified(undefined); setCredential(token); }} />}
   </Locale.Provider>;
 }
 
-function Shell({ preferences, changePreference, resetPreferences }: {
+function Shell({ preferences, changePreference, resetPreferences, hash, requestedRoute, credential, setCredential, verified }: {
+  hash: string;
+  requestedRoute: Route & { page: ShellPage };
+  credential: string;
+  setCredential: (value: string) => void;
+  verified?: { credential: string; victim: boolean };
   preferences: Preferences;
   changePreference: <K extends keyof Preferences>(key: K, value: Preferences[K]) => void;
   resetPreferences: () => void;
 }) {
   const { language, theme, voice, speech } = preferences;
   const { t } = useLocale();
-  const [credential, setCredential] = useState('');
   const [connectionRetry, setConnectionRetry] = useState(0);
   const [role, setRole] = useState<DemoRole>('');
-  const [hash, setHash] = useState(() => window.location.hash);
   const [lastCase, setLastCase] = useState<string>();
   const [collapsed, setCollapsed] = useState(() => readSidebar());
   const [drawer, setDrawer] = useState(false);
@@ -101,18 +128,17 @@ function Shell({ preferences, changePreference, resetPreferences }: {
   const [reload, setReload] = useState(0);
   const [searchVersion, setSearchVersion] = useState(0);
   const content = useRef<HTMLElement>(null);
-  const identity = useLoad(async (signal) => ({
+  const identity = useLoad(async (signal) => verified?.credential === credential ? verified : ({
     credential, victim: Boolean(credential) && await isVictimToken(credential, signal),
-  }), [credential, connectionRetry]);
+  }), [credential, connectionRetry, verified]);
   const connected = identity.status === 'ready' && identity.value.credential === credential;
   const token = connected ? credential : '';
   const victim = connected && identity.value.victim;
   const navRole = victim ? 'victim' : role;
-  const requestedRoute = parseHash(hash);
   const requestedPortal = requestedRoute.page === 'victimNew' || requestedRoute.page === 'victimList'
     || requestedRoute.page === 'victimDetail';
   const portal = victim || requestedPortal;
-  const route: Route = victim && !requestedPortal ? { page: 'victimNew' } : requestedRoute;
+  const route = victim && !requestedPortal ? { page: 'victimNew' as const } : requestedRoute;
   const caseId = token && !portal ? route.caseId ?? lastCase : undefined;
   const casePage = casePages.find((page) => page === route.page);
   const cases = useLoad((signal) => token && !victim ? listCases(token, signal) : Promise.resolve([]), [token, victim, reload]);
@@ -126,11 +152,6 @@ function Shell({ preferences, changePreference, resetPreferences }: {
   }, [victim, requestedPortal, hash]);
 
   useEffect(() => {
-    const onHash = () => {
-      setHash(window.location.hash);
-      setDrawer(false);
-      setAssistant(false);
-    };
     const onKeys = (event: KeyboardEvent) => {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault();
@@ -142,11 +163,9 @@ function Shell({ preferences, changePreference, resetPreferences }: {
     };
     const mobile = window.matchMedia('(width < 800px)');
     const onResize = () => { if (!mobile.matches) setDrawer(false); };
-    window.addEventListener('hashchange', onHash);
     window.addEventListener('keydown', onKeys);
     mobile.addEventListener('change', onResize);
     return () => {
-      window.removeEventListener('hashchange', onHash);
       window.removeEventListener('keydown', onKeys);
       mobile.removeEventListener('change', onResize);
     };
@@ -158,7 +177,11 @@ function Shell({ preferences, changePreference, resetPreferences }: {
 
   const previousHash = useRef(hash);
   useEffect(() => {
-    if (previousHash.current !== hash) content.current?.focus();
+    if (previousHash.current !== hash) {
+      setDrawer(false);
+      setAssistant(false);
+      content.current?.focus();
+    }
     previousHash.current = hash;
   }, [hash]);
 
@@ -255,7 +278,7 @@ function Shell({ preferences, changePreference, resetPreferences }: {
         {!assistantRoute && <h1>{t(route.page)}</h1>}
         {portal && <Suspense fallback={loadingView}><VictimNotice /></Suspense>}
         {!credential && route.page !== 'assistant' && route.page !== 'settings' && route.page !== 'playbooks'
-          && <Connect onConnect={setCredential} />}
+          && <Connect onConnect={setCredential} showTour={route.page === 'home'} />}
         {credential && !connected && identity.status === 'error' &&
           <ErrorState message={identity.message} retryLabel={t('retry')} onRetry={() => setConnectionRetry(connectionRetry + 1)} />}
         {portal && token && !victim && <p role="alert">{t('complaintForbidden')}</p>}
@@ -329,7 +352,7 @@ function Shell({ preferences, changePreference, resetPreferences }: {
   </div>;
 }
 
-function Connect({ onConnect }: { onConnect: (token: string) => void }) {
+function Connect({ onConnect, showTour }: { onConnect: (token: string) => void; showTour: boolean }) {
   const { t } = useLocale();
   const [invalid, setInvalid] = useState(false);
   function connect(event: FormEvent<HTMLFormElement>) {
@@ -356,7 +379,10 @@ function Connect({ onConnect }: { onConnect: (token: string) => void }) {
       </div>
       <button type="submit">{t('connect')}</button>
     </form>
+    {showTour && <p><a href={href('welcome')}>{t('productTour')}</a></p>}
   </section>;
 }
+
+if (!window.location.hash) window.history.replaceState(window.history.state, '', href('welcome'));
 
 createRoot(document.getElementById('root')!).render(<StrictMode><App /></StrictMode>);

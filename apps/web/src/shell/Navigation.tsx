@@ -1,7 +1,7 @@
 import type { KeyboardEvent, MouseEvent } from 'react';
 import { useLocale } from '../i18n/context';
 import { href } from './routes';
-import type { Page } from './routes';
+import type { Page, ShellPage } from './routes';
 import { Icon } from './Icon';
 import { ProductMark } from './BrandMarks';
 
@@ -30,7 +30,7 @@ export function Navigation({ page, caseId, role, collapsed = false, onToggle, on
       : (index + step + links.length) % links.length]?.focus();
   }
 
-  function link(item: Page) {
+  function link(item: ShellPage) {
     return <a href={href(item, caseId)} aria-current={page === item ? 'page'
       : page === 'victimDetail' && item === 'victimList' ? 'location' : undefined}
       title={collapsed ? t(item) : undefined} aria-label={collapsed ? t(item) : undefined}

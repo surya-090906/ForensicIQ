@@ -61,7 +61,7 @@ export async function seedCase(request: APIRequestContext) {
   return { id, title, bankId };
 }
 
-export async function connect(page: Page, token: string, hash = '#/cases') {
+export async function connect(page: Page, token: string, hash = '#/') {
   await page.goto(`/${hash}`);
   await enterToken(page, token);
 }

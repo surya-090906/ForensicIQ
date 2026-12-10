@@ -1,7 +1,14 @@
 export const casePages = ['evidence', 'search', 'lookup', 'graph', 'timeline', 'findings', 'claims', 'gaps', 'authenticity', 'what-if', 'ledger', 'recovery', 'audit', 'manifest', 'tasks', 'requests', 'handover'] as const;
 export type CasePage = typeof casePages[number];
-export type Page = CasePage | 'home' | 'cases' | 'assistant' | 'playbooks' | 'settings' | 'complaints'
+export type PublicPage = 'welcome' | 'signin' | 'signup';
+
+export function isPublicPage(page: string): page is PublicPage {
+  return page === 'welcome' || page === 'signin' || page === 'signup';
+}
+
+export type ShellPage = CasePage | 'home' | 'cases' | 'assistant' | 'playbooks' | 'settings' | 'complaints'
   | 'victimNew' | 'victimList' | 'victimDetail';
+export type Page = ShellPage | PublicPage;
 export type Route = { page: Page; caseId?: string; evidenceId?: string; observationId?: string; subjectId?: string; query?: string; complaintId?: string };
 
 export function parseHash(hash: string): Route {
@@ -33,7 +40,7 @@ export function parseHash(hash: string): Route {
         return evidenceId ? { page, caseId, evidenceId, observationId } : { page, caseId };
       }
     }
-    if (!caseId && !view && (scope === 'cases' || scope === 'assistant' || scope === 'playbooks' || scope === 'settings' || scope === 'complaints')) {
+    if (!caseId && !view && (isPublicPage(scope) || scope === 'cases' || scope === 'assistant' || scope === 'playbooks' || scope === 'settings' || scope === 'complaints')) {
       return { page: scope };
     }
   } catch {

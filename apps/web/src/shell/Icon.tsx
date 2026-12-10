@@ -1,6 +1,6 @@
-import type { Page } from './routes';
+import type { ShellPage } from './routes';
 
-const paths: Record<Page | 'menu' | 'collapse' | 'voice' | 'search' | 'close', string> = {
+const paths: Record<ShellPage | 'menu' | 'collapse' | 'voice' | 'search' | 'close', string> = {
   home: 'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
   cases: 'M3 7V5h7l2 2h9v12H3z',
   complaints: 'M5 3h14v18H5z M8 8h8 M8 12h8 M8 16h5',
