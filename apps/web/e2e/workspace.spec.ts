@@ -8,7 +8,7 @@ test.skip(!hasStaffTokens, missingStaffTokens);
 test('investigator reviews a source-linked synthetic case', async ({ page, request }) => {
   test.setTimeout(60_000);
   const seeded = await seedCase(request);
-  await connect(page, investigatorToken);
+  await connect(page, investigatorToken, '#/cases');
   await page.getByRole('button', { name: new RegExp(seeded.title) }).click();
   await expect(page.getByRole('heading', { name: seeded.title, exact: true })).toBeVisible();
 

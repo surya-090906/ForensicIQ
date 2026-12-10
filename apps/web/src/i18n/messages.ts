@@ -1487,6 +1487,8 @@ const messages: Record<Language, Partial<Record<BaseMessage, string>>> = {
 type Copy = readonly [en: string, hi: string, ta: string, te: string, kn: string, ml: string, bn: string, mr: string];
 
 const copy = {
+  // Unreviewed English for the product tour link in all eight locales.
+  productTour: ["Product tour", "Product tour", "Product tour", "Product tour", "Product tour", "Product tour", "Product tour", "Product tour"],
   // Authenticity translations are unreviewed and need native-speaker review before pilot use.
   authenticity: [
     "Authenticity",

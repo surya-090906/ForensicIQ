@@ -27,6 +27,14 @@ test('hash routes round trip case and citation IDs and reject invalid routes', (
   }
 });
 
+test('standalone hashes round trip without a case and reject extra segments', () => {
+  for (const page of ['welcome', 'signin', 'signup']) {
+    assert.equal(href(page), `#/${page}`);
+    assert.deepEqual(parseHash(href(page)), { page });
+    assert.deepEqual(parseHash(`${href(page)}/extra`), { page: 'home' });
+  }
+});
+
 test('voice commands match complete normalized English phrases', () => {
   assert.equal(voiceCommand(' OPEN  GRAPH. '), 'graph');
   assert.equal(voiceCommand('open timeline'), 'timeline');
