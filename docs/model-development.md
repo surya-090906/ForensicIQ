@@ -70,17 +70,20 @@ cargo run --locked -p forensiciq-training-data -- data/training/forensiciq-synth
 Use a new output directory under the ignored `training/data/` path.
 
 ```powershell
-cargo run --locked -p forensiciq-training-data -- generate --seed 42 --cases 100 --out training/data/qlora
+cargo run --locked -p forensiciq-training-data -- generate --seed 42 --cases 100 --out training/data/qlora-v2
 ```
 
 The generator deduplicates records before assigning whole synthetic case
 families to train, validation, and test in roughly 70/15/15 proportions.
-`manifest.json` records the seed, row counts, family IDs, and split checksums.
+`manifest.json` records the dataset version, seed, row counts, family IDs, and
+split checksums. Version 2 adds entity extraction and match-suggestion drafting.
 Manually upload all four files as a **private Kaggle Dataset**. Attach it to
 [`lora-experiment.ipynb`](../training/notebooks/lora-experiment.ipynb) with
-**Add Input**, set `DATA` to the attached directory and select a T4 GPU.
-Use the held-out test verdict in `/kaggle/working/metadata.json` to check for
-regressions before using the saved adapter.
+**Add Input** and select a T4 GPU. The notebook finds the v2 manifest in
+the attached inputs and verifies each split. Compare base and adapter test
+scores in `/kaggle/working/metrics.json`. The run metadata includes a
+synthetic-regression verdict. See [Extraction model experiment](extraction-model.md)
+for label conventions and limits.
 
 ## Training and local runtime
 

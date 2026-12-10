@@ -2,7 +2,7 @@ use std::{collections::HashSet, error::Error, ffi::OsString, fs, path::PathBuf};
 
 use serde_json::{Value, json};
 
-use crate::sha256::sha256;
+use crate::{entity_tasks, sha256::sha256};
 
 const SPLITS: [&str; 3] = ["train", "validation", "test"];
 
@@ -39,10 +39,10 @@ pub fn run(arguments: impl Iterator<Item = OsString>) -> Result<(), Box<dyn Erro
     Ok(())
 }
 
-struct SplitMix64(u64);
+pub(crate) struct SplitMix64(pub(crate) u64);
 
 impl SplitMix64 {
-    fn next(&mut self) -> u64 {
+    pub(crate) fn next(&mut self) -> u64 {
         self.0 = self.0.wrapping_add(0x9e3779b97f4a7c15);
         let mut value = self.0;
         value = (value ^ (value >> 30)).wrapping_mul(0xbf58476d1ce4e5b9);
@@ -77,6 +77,12 @@ fn dataset(seed: u64, cases: usize) -> serde_json::Result<Vec<(String, Vec<u8>)>
         })
         .collect();
 
+    // Use a separate stream so the original records and split assignments stay stable.
+    let mut entity_rng = SplitMix64(seed ^ 0x1ce5_7e57);
+    for (id, rows) in &mut families {
+        rows.extend(entity_tasks::records(id, &mut entity_rng));
+    }
+
     for index in (1..families.len()).rev() {
         let other = (rng.next() % (index as u64 + 1)) as usize;
         families.swap(index, other);
@@ -89,7 +95,7 @@ fn dataset(seed: u64, cases: usize) -> serde_json::Result<Vec<(String, Vec<u8>)>
         &families[boundary(85)..],
     );
     let mut files = Vec::new();
-    let mut manifest = json!({"seed": seed, "counts": {}, "case_families": {}, "sha256": {}});
+    let mut manifest = json!({"version": entity_tasks::VERSION, "seed": seed, "counts": {}, "case_families": {}, "sha256": {}});
     for (split, families) in SPLITS.into_iter().zip([train, validation, test]) {
         let name = format!("{split}.jsonl");
         let mut bytes = Vec::new();
@@ -254,6 +260,8 @@ fn record(
             {"role": "assistant", "content": expected.to_string()}
         ],
         "evidence": evidence,
+        "input": {"question": question, "evidence": evidence},
+        "output": expected,
         "expected": expected
     })
 }
@@ -272,12 +280,51 @@ mod tests {
     }
 
     #[test]
+    fn fixture_inputs_use_reserved_contact_details_and_no_credentials() {
+        let files = dataset(42, 30).unwrap();
+        for (_, bytes) in &files[..3] {
+            for line in std::str::from_utf8(bytes).unwrap().lines() {
+                let row: Value = serde_json::from_str(line).unwrap();
+                let input = row["input"].to_string().to_ascii_lowercase();
+                for marker in [
+                    "-----begin ",
+                    "akia",
+                    "ghp_",
+                    "github_pat_",
+                    "sk-proj-",
+                    "bearer ",
+                    "password",
+                ] {
+                    assert!(
+                        !input.contains(marker),
+                        "unexpected credential marker in {}",
+                        row["id"]
+                    );
+                }
+                for (index, _) in input.match_indices('@') {
+                    let domain = input[index + 1..]
+                        .split(|ch: char| !(ch.is_ascii_alphanumeric() || matches!(ch, '.' | '-')))
+                        .next()
+                        .unwrap()
+                        .trim_end_matches('.');
+                    assert!(matches!(
+                        domain,
+                        "example.test" | "mockpsp" | "alttpsp" | "localhost"
+                    ));
+                }
+            }
+        }
+    }
+
+    #[test]
     fn splits_and_manifest_match_records() {
         let files = dataset(42, 67).unwrap();
         let manifest: Value = serde_json::from_slice(&files[3].1).unwrap();
         let mut families = HashSet::new();
         let mut pairs = HashMap::new();
         assert_eq!(manifest["seed"], 42);
+        assert_eq!(manifest["version"], entity_tasks::VERSION);
+        let mut ids = HashSet::new();
 
         for (index, (split, (name, bytes))) in SPLITS.into_iter().zip(&files).enumerate() {
             let rows: Vec<Value> = std::str::from_utf8(bytes)
@@ -296,7 +343,13 @@ mod tests {
                 .map(|id| id.as_str().unwrap())
                 .collect();
             assert_eq!(split_families, listed);
-            assert_eq!(rows.len(), listed.len() * 7);
+            assert_eq!(rows.len(), listed.len() * 26);
+            for (task, per_family) in [("extract_entities", 11), ("suggest_matches", 8)] {
+                assert_eq!(
+                    rows.iter().filter(|row| row["task"] == task).count(),
+                    listed.len() * per_family
+                );
+            }
             assert_eq!(manifest["counts"][split], rows.len());
             assert_eq!(manifest["sha256"][name], sha256(bytes));
             let target = [0.70, 0.15, 0.15][index] * 67.0;
@@ -308,6 +361,11 @@ mod tests {
             for row in &rows {
                 assert_eq!(row["split"], split);
                 let task = row["task"].as_str().unwrap();
+                assert!(ids.insert(row["id"].as_str().unwrap().to_owned()));
+                if matches!(task, "extract_entities" | "suggest_matches") {
+                    assert!(row["output"].is_array());
+                    continue;
+                }
                 let evidence = row["evidence"].as_array().unwrap();
                 for item in evidence {
                     let key = (task.to_owned(), item["text"].as_str().unwrap().to_owned());

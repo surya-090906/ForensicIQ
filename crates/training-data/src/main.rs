@@ -7,6 +7,7 @@ use std::{
 
 use serde_json::json;
 
+mod entity_tasks;
 mod generate;
 mod sha256;
 
