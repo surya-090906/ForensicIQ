@@ -1,0 +1,20 @@
+.demo-actions { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+.demo-progress { margin-block: 1rem; }
+.demo-step-list { max-block-size: 13rem; overflow: auto; padding-inline-start: 2rem; }
+.demo-step-list li { padding: .25rem .5rem; }
+.demo-step-list li[aria-current] { background: var(--surface-hover); }
+.demo-step-list strong { margin-inline-start: .35rem; }
+.demo-tour-launch { margin-block-end: .75rem; }
+.demo-tour {
+  position: fixed;
+  z-index: 12;
+  inset-inline-end: 1rem;
+  inset-block-end: 4.75rem;
+  inline-size: min(28rem, calc(100% - 2rem));
+  max-block-size: calc(100dvh - 6rem);
+  overflow: auto;
+  box-shadow: 0 8px 28px #0003;
+}
+.demo-tour .demo-actions + .demo-actions { margin-block-start: .75rem; }
+.auth-demo { margin-block-end: .75rem; }
+.auth-demo-roles { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem; margin-block: .5rem; }

@@ -286,6 +286,24 @@ export class ApiError extends Error {
 
 const casesPath = '/api/v1/cases';
 
+export type DemoSession = {
+  investigator_token: string;
+  reviewer_token: string;
+  victim_token: string | null;
+};
+
+export async function getDemoSession(signal: AbortSignal): Promise<DemoSession> {
+  const path = '/api/v1/demo/session';
+  const response = await fetch(path, { signal, cache: 'no-store', redirect: 'error', credentials: 'omit' });
+  if (!response.ok) throw new ApiError(statusMessage(response.status, path), response.status);
+  const data = await response.json() as DemoSession;
+  return {
+    investigator_token: normalizeToken(data.investigator_token),
+    reviewer_token: normalizeToken(data.reviewer_token),
+    victim_token: data.victim_token === null ? null : normalizeToken(data.victim_token),
+  };
+}
+
 export function normalizeToken(value: string): string {
   const token = value.trim();
   if (!/^[0-9a-fA-F]{64}$/.test(token)) {
@@ -320,12 +338,16 @@ function statusMessage(status: number, path: string): string {
 async function request<T>(
   path: string, token: string, signal: AbortSignal, input?: object | string, method = input ? 'POST' : 'GET',
   acceptedConflict = false,
+  upload?: { mediaType: string; key: string },
 ): Promise<T> {
   const normalizedToken = normalizeToken(token);
   let headers: Headers;
   try {
     headers = new Headers({ Authorization: `Bearer ${normalizedToken}` });
-    if (input) headers.set('Content-Type', 'application/json');
+    if (upload) {
+      headers.set('Content-Type', upload.mediaType);
+      headers.set('Idempotency-Key', upload.key);
+    } else if (input) headers.set('Content-Type', 'application/json');
   } catch {
     throw new ApiError('Could not prepare the API request headers. Reconnect and try again.');
   }
@@ -648,6 +670,33 @@ export function verifyAudit(token: string, caseId: string, signal: AbortSignal) 
 
 export function getClaims(token: string, caseId: string, signal: AbortSignal) {
   return request<Claim[]>(investigationPath(caseId, 'claims'), token, signal);
+}
+
+export function createClaim(token: string, caseId: string, input: {
+  proposition: string; kind: Claim['kind']; sources: Omit<ClaimSource, 'revision'>[];
+}, signal: AbortSignal) {
+  return request<Claim>(investigationPath(caseId, 'claims'), token, signal, input);
+}
+
+export function uploadEvidence(token: string, caseId: string, file: {
+  filename: string; content: string; mediaType: string;
+}, key: string, signal: AbortSignal) {
+  const path = investigationPath(caseId, 'evidence', new URLSearchParams({ filename: file.filename }).toString());
+  return request<EvidenceRecord>(path, token, signal, file.content, 'POST', false, { mediaType: file.mediaType, key });
+}
+
+export function attachTransaction(token: string, caseId: string, input: {
+  provider: string; provider_reference: string; currency: string; amount_minor: number;
+  direction: Transaction['direction']; observation_id: string;
+}, signal: AbortSignal) {
+  return request<Transaction>(investigationPath(caseId, 'transactions'), token, signal, input);
+}
+
+export function allocateRecovery(token: string, caseId: string, transactionId: string, input: {
+  kind: 'refund' | 'hold'; amount_minor: number; reference_note: string;
+}, signal: AbortSignal) {
+  return request<void>(investigationPath(caseId, `transactions/${encodeURIComponent(transactionId)}/recovery`),
+    token, signal, input);
 }
 
 export function reviewClaim(

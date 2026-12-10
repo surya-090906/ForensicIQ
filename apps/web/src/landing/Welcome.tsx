@@ -33,7 +33,7 @@ const workflow = [
   ['landingIntake', 'landingIntakeBody'], ['landingTrace', 'landingTraceBody'], ['landingReview', 'landingReviewBody'],
 ] as const;
 
-export default function Welcome({ onLanguage }: LanguageProps) {
+export default function Welcome({ onLanguage, onPlayDemo }: LanguageProps & { onPlayDemo: () => void }) {
   const { t } = usePublicLocale();
   const reduced = useReducedMotion();
   const unknown = t('landingUnknown');
@@ -103,7 +103,7 @@ export default function Welcome({ onLanguage }: LanguageProps) {
       const trigger = { trigger: hero, start: 'top top', end: 'bottom bottom', scrub: 0.7 };
       gsap.to(state, { progress: 1, ease: 'none', onUpdate: render, scrollTrigger: trigger });
       const captions = gsap.timeline({ scrollTrigger: trigger });
-      captions.to('.hero-copy', { y: -64, opacity: 0, duration: 0.12, ease: 'power3.inOut' }, 0.035);
+      captions.to('.hero-copy', { y: -64, autoAlpha: 0, duration: 0.12, ease: 'power3.inOut' }, 0.035);
       gsap.utils.toArray<HTMLElement>('.hero-beat').forEach((beat, index) => {
         const start = [0.22, 0.47, 0.72][index];
         captions.fromTo(beat, { y: 22, opacity: 0 }, { y: 0, opacity: 1, duration: 0.08, ease: 'power3.inOut' }, start - 0.04);
@@ -188,6 +188,7 @@ export default function Welcome({ onLanguage }: LanguageProps) {
             <h1 id="welcome-title"><span className="hero-entrance">{t('landingTitle1')}</span>
               <span className="hero-entrance">{t('landingTitle2')}</span></h1>
             <p className="hero-entrance">{t('landingIntro')}</p>
+            <button className="public-button public-secondary hero-entrance hero-demo" type="button" onClick={onPlayDemo}>{t('playDemo')}</button>
             <p className="hero-entrance hero-scroll"><span aria-hidden="true">↓</span> {t('landingScroll')}</p>
           </div>
           <ol className="hero-beats">
