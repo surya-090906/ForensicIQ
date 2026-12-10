@@ -3,6 +3,7 @@ import { useLocale } from '../i18n/context';
 import { href } from './routes';
 import type { Page } from './routes';
 import { Icon } from './Icon';
+import { ProductMark } from './BrandMarks';
 
 import { navigationGroups } from './navGroups';
 import type { NavigationRole } from './navGroups';
@@ -40,8 +41,8 @@ export function Navigation({ page, caseId, role, collapsed = false, onToggle, on
 
   return <nav className={collapsed ? 'shell-nav is-collapsed' : 'shell-nav'} aria-label={t('navigation')} onKeyDown={keys}>
     <div className="rail-head">
-      <strong className="wordmark">ForensicIQ</strong>
-      <button type="button" className="secondary icon-control" aria-label={t(toggle)} title={t(toggle)}
+      <strong className="wordmark rail-brand"><ProductMark /><span>ForensicIQ</span></strong>
+      <button type="button" className="ghost icon-control" aria-label={t(toggle)} title={t(toggle)}
         aria-expanded={onNavigate ? undefined : !collapsed} onClick={onToggle}>
         <Icon name={onNavigate ? 'close' : 'collapse'} />
       </button>
