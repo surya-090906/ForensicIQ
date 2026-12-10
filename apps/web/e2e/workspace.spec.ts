@@ -92,3 +92,28 @@ test('investigator reviews a source-linked synthetic case', async ({ page, reque
   await expect(nav.getByRole('link', { name: 'ग्राफ़', exact: true })).toBeVisible();
   await expect(page.locator('html')).toHaveAttribute('lang', 'hi-IN');
 });
+
+test('case dashboard filters records from a money segment and clears the view', async ({ page, request }) => {
+  const seeded = await seedCase(request);
+  await connect(page, investigatorToken, '#/cases');
+  await page.getByRole('button', { name: new RegExp(seeded.title) }).click();
+  await page.getByRole('navigation').getByRole('link', { name: 'Dashboard', exact: true }).click();
+
+  const money = page.getByRole('region', { name: 'Money breakdown', exact: true });
+  const details = page.getByRole('table', { name: 'Filtered records', exact: true });
+  await expect(money.getByText('Outstanding', { exact: true })).toBeVisible();
+  await expect(details.getByRole('link', { name: 'bank-statement.csv', exact: true }).first()).toBeVisible();
+  const initialCount = await details.getByRole('row').count();
+
+  await money.locator('svg').getByRole('button', { name: /INR · Loss ·/ }).click();
+  await expect(page.getByRole('button', { name: 'Remove filter Loss · INR', exact: true })).toBeVisible();
+  await expect(page.getByRole('complementary', { name: 'Underlying records' })).toContainText('UPI-DEMO-0001');
+  await expect(page).toHaveURL(/#\/\?f=/);
+  await expect(details.getByRole('link', { name: 'bank-statement.csv', exact: true })).toHaveCount(0);
+  await expect(details.getByRole('link', { name: 'UPI-DEMO-0001', exact: true })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Clear all', exact: true }).first().click();
+  await expect(page.getByRole('button', { name: 'Remove filter Loss · INR', exact: true })).toHaveCount(0);
+  await expect(details.getByRole('row')).toHaveCount(initialCount);
+  await expect(page).toHaveURL(/#\/$/);
+});

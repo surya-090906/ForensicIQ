@@ -14,6 +14,10 @@ export type Route = { page: Page; caseId?: string; evidenceId?: string; observat
 export function parseHash(hash: string): Route {
   const match = /^#?\/([^?]*)(?:\?(.*))?$/.exec(hash);
   if (!match) return { page: 'home' };
+  if (!match[1]) {
+    const caseId = new URLSearchParams(match[2]).get('case');
+    return caseId ? { page: 'home', caseId } : { page: 'home' };
+  }
   try {
     const segments = match[1].replace(/\/$/, '').split('/').map(decodeURIComponent);
     if (segments.some((segment) => !segment) || segments.length > 4) return { page: 'home' };
