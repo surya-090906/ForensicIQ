@@ -105,7 +105,7 @@ export function TasksView({ token, caseId }: { token: string; caseId: string }) 
           const waiting = task.status === 'open' && dependencyStatus && dependencyStatus !== 'done';
           return <li key={task.id} className="panel task-row">
             <h3>{task.title}</h3>
-            <p>{t(task.status)} {overdue && <span className="badge badge-unknown">{overdue}</span>}</p>
+            <p>{t(task.status)} {overdue && <span className="badge badge-warning">{overdue}</span>}</p>
             {task.detail && <p>{task.detail}</p>}
             <p>{task.assignee_id ? t(taskAssignees[task.assignee_id]) : 'Unassigned'}
               {task.due_at && <> · Due <time dateTime={task.due_at}>{dates.format(new Date(task.due_at))}</time></>}
