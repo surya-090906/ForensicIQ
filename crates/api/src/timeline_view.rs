@@ -98,7 +98,7 @@ pub(crate) async fn load_events<'e>(
     Ok(events)
 }
 
-fn timestamps(content: &str) -> impl Iterator<Item = (&str, ParsedTime)> {
+pub(crate) fn timestamps(content: &str) -> impl Iterator<Item = (&str, ParsedTime)> {
     content.char_indices().filter_map(move |(start, first)| {
         if !first.is_ascii_digit()
             || content[..start].ends_with(|c: char| c.is_alphanumeric() || matches!(c, '_' | '-'))

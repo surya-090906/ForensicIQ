@@ -183,7 +183,7 @@ interface EvidenceDetail extends EvidenceRecord {
 }
 
 export interface Answer {
-  mode: 'model' | 'deterministic';
+  mode: 'model' | 'deterministic' | 'search';
   answer: string | null;
   citations: { evidence_id: string; observation_id: string; locator: string }[];
   fallback_reason: 'no_provider' | 'timeout' | 'invalid_json' | 'invalid_citation' | 'provider_error' | null;

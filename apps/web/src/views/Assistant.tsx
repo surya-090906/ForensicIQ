@@ -95,8 +95,9 @@ export function Assistant({ token, caseId, visible, docked, voiceRequest, handle
             <div className="chat-answer">
               {turn.error ? <p role="alert">{t(turn.error)}</p> : turn.reply ? <>
                 <strong className="badge">{t(turn.reply.mode)}</strong>
-                {turn.reply.answer ? <p className="answer-text">{turn.reply.answer}</p>
-                  : turn.reply.mode === 'model' && <p>{t('noAnswer')}</p>}
+                {turn.reply.mode === 'model' && (turn.reply.answer
+                  ? <p className="answer-text">{turn.reply.answer}</p>
+                  : <p>{t('noAnswer')}</p>)}
                 {turn.reply.fallback_reason && <p className="muted">{t(turn.reply.fallback_reason)}</p>}
                 {turn.reply.citations.length ? <>
                   <h3>{t('citations')}</h3>

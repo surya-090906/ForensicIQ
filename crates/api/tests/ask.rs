@@ -186,3 +186,113 @@ async fn validates_question_and_matches_like_wildcards_literally() {
     .await;
     assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
 }
+
+#[tokio::test]
+async fn shared_identifier_question_cites_two_distinct_evidence_items() {
+    let (router, _) = fixture().await;
+    let case = create_case(&router).await;
+    let other = create_case(&router).await;
+    let first = upload(&router, &case, "first.txt", "A@Example.com").await;
+    let second = upload(&router, &case, "second.txt", "a@example.com").await;
+    upload(&router, &case, "third.txt", "b@example.com\nb@example.com").await;
+    upload(&router, &other, "other.txt", "b@example.com").await;
+
+    let answer = ask(
+        &router,
+        &case,
+        INVESTIGATOR,
+        "Which identifiers appear in more than one evidence item?",
+    )
+    .await;
+    let mut expected = vec![
+        citation(&router, &case, &first).await,
+        citation(&router, &case, &second).await,
+    ];
+    expected.sort_by(|a, b| a["evidence_id"].as_str().cmp(&b["evidence_id"].as_str()));
+    assert_eq!(answer["citations"], json!(expected));
+}
+
+#[tokio::test]
+async fn unknown_offset_question_cites_only_observations_with_unknown_offsets() {
+    let (router, pool) = fixture().await;
+    let case = create_case(&router).await;
+    let unknown = upload(&router, &case, "local.txt", "2026-03-01 10:15:00").await;
+    upload(&router, &case, "utc.txt", "2026-03-01T10:15:00Z").await;
+    upload(&router, &case, "numeric.txt", "2026-03-01T10:15:00+05:30").await;
+    upload(&router, &case, "other.txt", "2026-13-01T10:15:00").await;
+
+    let question = "Which times have an unknown offset?";
+    let expected = json!([citation(&router, &case, &unknown).await]);
+    assert_eq!(
+        ask(&router, &case, INVESTIGATOR, question).await["citations"],
+        expected
+    );
+
+    // Simulate evidence ingested before timestamps were indexed.
+    let deleted = sqlx::query("DELETE FROM identifiers WHERE case_id = ? AND kind = 'timestamp'")
+        .bind(&case)
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(deleted.rows_affected(), 3);
+    assert_eq!(
+        ask(&router, &case, INVESTIGATOR, question).await["citations"],
+        expected
+    );
+}
+
+#[tokio::test]
+async fn filename_intent_precedes_keyword_results_and_keyword_only_still_works() {
+    let (router, _) = fixture().await;
+    let case = create_case(&router).await;
+    let bank = upload(
+        &router,
+        &case,
+        "bank-statement.csv",
+        "description,amount\nRebate,25",
+    )
+    .await;
+    let note = upload(&router, &case, "note.txt", "Refund requested").await;
+    let bank_citation = citation(&router, &case, &bank).await;
+    let note_citation = citation(&router, &case, &note).await;
+
+    let answer = ask(
+        &router,
+        &case,
+        INVESTIGATOR,
+        "What does the BANK statement say about the refund?",
+    )
+    .await;
+    assert_eq!(answer["citations"], json!([bank_citation]));
+
+    let answer = ask(&router, &case, INVESTIGATOR, "Bank statement refund?").await;
+    assert_eq!(answer["citations"], json!([bank_citation, note_citation]));
+
+    let answer = ask(&router, &case, INVESTIGATOR, "Refund?").await;
+    assert_eq!(answer["citations"], json!([note_citation]));
+}
+
+#[tokio::test]
+async fn empty_retrieval_skips_the_configured_provider() {
+    let (router, pool) = fixture().await;
+    let case = create_case(&router).await;
+    let question = "Which times have an unknown offset?";
+    let expected = |mode, reason| {
+        json!({
+            "mode": mode,
+            "answer": "No matching evidence was found.",
+            "citations": [],
+            "fallback_reason": reason,
+        })
+    };
+    assert_eq!(
+        ask(&router, &case, INVESTIGATOR, question).await,
+        expected("deterministic", Some("no_provider"))
+    );
+    let (router, provider) = with_model(&pool, Err(ModelError::Provider));
+    assert_eq!(
+        ask(&router, &case, INVESTIGATOR, question).await,
+        expected("search", None)
+    );
+    assert!(provider.prompts.lock().unwrap().is_empty());
+}

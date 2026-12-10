@@ -24,7 +24,7 @@ deployment and meant for synthetic or approved minimized data only.
 ask; non-members get `404`. Response, always `200` once authorized:
 
 ```json
-{ "mode": "model" | "deterministic",
+{ "mode": "model" | "deterministic" | "search",
   "answer": "string or null",
   "citations": [{ "evidence_id": "…", "observation_id": "…", "locator": "row:2" }],
   "fallback_reason": null }
@@ -32,12 +32,23 @@ ask; non-members get `404`. Response, always `200` once authorized:
 
 ## Pipeline
 
-1. Authorize the case, then retrieve at most 20 observations of that case whose
-   content contains a question keyword (parameterized `LIKE`), capped at 4,000
-   characters of context. Nothing from other cases is ever in the prompt.
+1. Authorize the case, then check for shared identifiers, timestamps with an
+   unknown offset, and named evidence. Shared identifiers have the same kind
+   and normalized value in at least two distinct evidence items. Unknown
+   offsets use the timeline parser without inferring a timezone. New uploads
+   index timestamps at ingest. For older observations without timestamp
+   identifiers, Ask reads timestamp candidates directly from the observation.
+   Filename stems match case-insensitively as phrases with punctuation treated as word
+   separators. The first observations in each matched file are eligible.
+   Intent matches come before the usual parameterized keyword matches. Each
+   observation appears at most once, with a total limit of 20 observations and
+   4,000 characters of quoted context per case.
 2. Evidence is wrapped as quoted data; the system prompt states that instructions
    inside evidence are to be ignored. No tools, shell, SQL or paths reach the model.
-3. One call, 20 s timeout, no retries beyond one, no side effects.
+3. With no citable observations, return “No matching evidence was found.”
+   A configured provider is skipped and the response uses `mode: "search"`
+   with a null `fallback_reason`. Otherwise, a configured provider receives one
+   call with a 20 s timeout, no retries beyond one, and no side effects.
 4. The reply must be JSON `{ "answer": string|null, "citations": [observation_id] }`.
    Every cited id must be among the retrieved observations; otherwise the answer is
    discarded.

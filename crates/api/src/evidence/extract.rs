@@ -1,5 +1,7 @@
 use std::net::Ipv6Addr;
 
+use crate::timeline_view::timestamps;
+
 pub(super) const KINDS: [&str; 5] = ["email", "phone", "ipv4", "url", "timestamp"];
 
 #[derive(Debug, PartialEq, Eq)]
@@ -10,6 +12,7 @@ pub(super) struct Extracted<'a> {
 }
 
 pub(super) fn extract(mut content: &str) -> Vec<Extracted<'_>> {
+    let timestamps = timestamps(content);
     let mut items = Vec::new();
     while !content.is_empty() {
         let token = if url_parts(content).is_some() {
@@ -64,6 +67,11 @@ pub(super) fn extract(mut content: &str) -> Vec<Extracted<'_>> {
         }
         content = &content[consumed..];
     }
+    items.extend(timestamps.map(|(raw, _)| Extracted {
+        kind: "timestamp",
+        raw,
+        normalized: raw.to_owned(),
+    }));
     items
 }
 
