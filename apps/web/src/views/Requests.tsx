@@ -35,7 +35,7 @@ function RequestSummary({ item }: { item: EvidenceRequest }) {
   const overdue = requestOverdueLabel(item, t('overdue'));
   return <>
     <p><span className="badge">{t(statusLabels[item.status])}</span>
-      {overdue && <> <span className="badge badge-unknown">{overdue}</span></>}</p>
+      {overdue && <> <span className="badge badge-warning">{overdue}</span></>}</p>
     <p>{t(kindLabels[item.recipient_kind])} · {t('requestDue')} <RequestTime value={item.due_at} /></p>
   </>;
 }

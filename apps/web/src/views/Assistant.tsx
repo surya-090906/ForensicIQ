@@ -8,6 +8,7 @@ import { href, searchHref, sourceHref } from '../shell/routes';
 import type { CasePage } from '../shell/routes';
 import { voiceCommand } from '../shell/voiceCommands';
 import { useVoice } from '../shell/useVoice';
+import { AssistantMark } from '../shell/BrandMarks';
 
 const limit = 500;
 
@@ -77,7 +78,10 @@ export function Assistant({ token, caseId, visible, docked, voiceRequest, handle
 
   return <section className="assistant-content" aria-label={t('assistant')}>
     <div className="shell-heading">
-      {docked ? <h2>{t('assistant')}</h2> : <h1>{t('assistant')}</h1>}
+      <div className="assistant-title">
+        <span className="assistant-avatar"><AssistantMark /></span>
+        {docked ? <h2>{t('assistant')}</h2> : <h1>{t('assistant')}</h1>}
+      </div>
       {docked && <button className="secondary" onClick={onClose}>{t('close')}</button>}
     </div>
     <p className="assistant-notice">{t('draftNotice')}</p>
@@ -86,25 +90,28 @@ export function Assistant({ token, caseId, visible, docked, voiceRequest, handle
       <ol className="transcript" ref={transcript} role="log" aria-label={t('assistant')}>
         {turns.map((turn, index) => <li key={index}>
           <p className="chat-question">{turn.question}</p>
-          <div className="chat-answer">
-            {turn.error ? <p role="alert">{t(turn.error)}</p> : turn.reply ? <>
-              <strong className="badge">{t(turn.reply.mode)}</strong>
-              {turn.reply.answer ? <p className="answer-text">{turn.reply.answer}</p>
-                : turn.reply.mode === 'model' && <p>{t('noAnswer')}</p>}
-              {turn.reply.fallback_reason && <p className="muted">{t(turn.reply.fallback_reason)}</p>}
-              {turn.reply.citations.length ? <>
-                <h3>{t('citations')}</h3>
-                <ul>{turn.reply.citations.map((citation) => <li key={citation.observation_id}>
-                  <a href={sourceHref(caseId, citation.evidence_id, citation.observation_id)} onClick={onClose}>
-                    {t('evidence')} {citation.evidence_id.slice(0, 8)} · {citation.locator}
-                  </a>
-                  {' · '}
-                  <a href={searchHref(caseId, turn.question)} onClick={onClose}>{t('searchValue')}</a>
-                </li>)}</ul>
-              </> : <p className="muted">{t('noSources')}</p>}
-              {voiceEnabled && turn.reply.answer && voice.canRead && <button className="secondary"
-                onClick={() => voice.read(turn.reply?.answer ?? '')}>{t('speak')}</button>}
-            </> : <p role="status">{t('drafting')}</p>}
+          <div className="assistant-reply">
+            <span className="assistant-avatar"><AssistantMark /></span>
+            <div className="chat-answer">
+              {turn.error ? <p role="alert">{t(turn.error)}</p> : turn.reply ? <>
+                <strong className="badge">{t(turn.reply.mode)}</strong>
+                {turn.reply.answer ? <p className="answer-text">{turn.reply.answer}</p>
+                  : turn.reply.mode === 'model' && <p>{t('noAnswer')}</p>}
+                {turn.reply.fallback_reason && <p className="muted">{t(turn.reply.fallback_reason)}</p>}
+                {turn.reply.citations.length ? <>
+                  <h3>{t('citations')}</h3>
+                  <ul>{turn.reply.citations.map((citation) => <li key={citation.observation_id}>
+                    <a href={sourceHref(caseId, citation.evidence_id, citation.observation_id)} onClick={onClose}>
+                      {t('evidence')} {citation.evidence_id.slice(0, 8)} · {citation.locator}
+                    </a>
+                    {' · '}
+                    <a href={searchHref(caseId, turn.question)} onClick={onClose}>{t('searchValue')}</a>
+                  </li>)}</ul>
+                </> : <p className="muted">{t('noSources')}</p>}
+                {voiceEnabled && turn.reply.answer && voice.canRead && <button className="secondary"
+                  onClick={() => voice.read(turn.reply?.answer ?? '')}>{t('speak')}</button>}
+              </> : <p role="status">{t('drafting')}</p>}
+            </div>
           </div>
         </li>)}
       </ol>
