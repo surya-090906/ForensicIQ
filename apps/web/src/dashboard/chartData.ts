@@ -1,4 +1,5 @@
-﻿import { useLocale } from '../i18n/context';
+import { matchTiers } from '../api';
+import { useLocale } from '../i18n/context';
 import type { Message, Translate } from '../i18n/messages';
 import { formatMinorUnits } from '../ui';
 import type { Group, Mark } from './Chart';
@@ -6,6 +7,7 @@ import { moneyFields, moneyKeys, moneyValue, sharedIdentifiers, totalsByCurrency
 import type { Dimension, MoneyField, ReportRow, Selection } from './dashboardLogic';
 
 const statusMessages: Record<string, Message> = {
+  exact: 'exact', normalized: 'normalized', near: 'near',
   open: 'open', done: 'done', cancelled: 'cancelled', draft: 'draft', stale: 'stale', approved: 'approved',
   unreviewed: 'unreviewed', verified: 'reportVerified', mismatch: 'reportMismatch', missing: 'reportMissing',
   unresolved: 'reportUnresolved', email: 'reportEmail', phone: 'reportPhone', ipv4: 'reportIpv4',
@@ -80,6 +82,7 @@ export function useChartGroups(rows: ReportRow[]) {
   const identifierCounts = counts(rows.filter((row) => row.identifier && shared.has(row.identifier)),
     'identifier', (row) => row.identifier!);
   const evidence = countMarks('evidenceSlice');
+  const matches = new Map(counts(rows, 'matchTier'));
 
   return {
     money: totalsByCurrency(rows).flatMap(([currency, totals]) => moneyKeys.map((field, tone): Group => ({
@@ -90,6 +93,10 @@ export function useChartGroups(rows: ReportRow[]) {
     }))),
     evidence: evidence.length ? [{ marks: evidence }] : [],
     findings: stack('finding'),
+    matches: single(countMarks('matchTier', matchTiers.flatMap((tier) => {
+      const items = matches.get(tier);
+      return items ? [[tier, items]] : [];
+    }))),
     claims: single(countMarks('claim')),
     timeline: single(countMarks('month')),
     tasks: stack('task'),

@@ -4,20 +4,9 @@ import { getIdentifiers, identifierKinds } from '../api';
 import type { IdentifierKind, IdentifierList, IdentifierQuery } from '../api';
 import { EmptyState, LoadingSkeleton, LoadGate, useLoad } from '../ui';
 import { useLocale } from '../i18n/context';
-import { searchHref } from '../shell/routes';
+import { searchHref, sourceHref } from '../shell/routes';
 
-const kindLabels: Record<IdentifierKind, string> = {
-  email: 'Email',
-  phone: 'Phone',
-  ipv4: 'IPv4',
-  url: 'URL',
-  timestamp: 'Timestamp',
-  upi_id: 'UPI ID',
-  transaction_id: 'Transaction ID',
-  ifsc: 'IFSC',
-  account_number: 'Account number',
-  amount: 'Amount (INR)',
-};
+import { kindLabels } from './identifierLabels';
 
 export function LookupView({ token, caseId }: { token: string; caseId: string }) {
   const { t } = useLocale();
@@ -127,7 +116,9 @@ export function LookupView({ token, caseId }: { token: string; caseId: string })
                     <span className="meta-separator">·</span>
                     Observation <code>{item.observation_id}</code>
                   </p>
-                  <a href={searchHref(caseId, item.normalized)}>{t('searchValue')}</a>
+                  {item.kind === 'account_number'
+                    ? <a href={sourceHref(caseId, item.evidence_id, item.observation_id)}>{t('evidence')}</a>
+                    : <a href={searchHref(caseId, item.normalized)}>{t('searchValue')}</a>}
                 </li>
               ))}
             </ul>

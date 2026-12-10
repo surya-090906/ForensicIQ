@@ -1,7 +1,7 @@
 import type { ShellPage } from './routes';
 
 const staffGroups = [
-  ['workspace', ['cases', 'complaints', 'evidence', 'search', 'lookup', 'graph', 'timeline', 'findings']],
+  ['workspace', ['cases', 'complaints', 'evidence', 'search', 'lookup', 'graph', 'timeline', 'findings', 'matches']],
   ['review', ['claims', 'gaps', 'authenticity', 'what-if', 'ledger', 'recovery', 'audit', 'manifest', 'tasks', 'requests', 'handover']],
   ['assist', ['assistant', 'playbooks', 'settings']],
 ] as const;

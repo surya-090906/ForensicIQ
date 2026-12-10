@@ -1,4 +1,4 @@
-﻿import assert from 'node:assert/strict';
+import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   csv, filterHash, filterRows, makeRows, moneyValue, pairValue, readFilters, sharedIdentifiers,
@@ -37,8 +37,24 @@ const data = {
   findings: { findings: [{ rule_id: 'shared', review_status: 'unreviewed', summary: 'Lead', evidence_ids: ['a', 'b'] }] },
   tasks: { items: [{ id: 'task', title: 'Review', status: 'open' }] },
   handover: { open_tasks: [{ id: 'task', overdue: true }] },
-  requests: { items: [] }, gaps: { gaps: [] }, authenticity: { items: [] },
+  requests: { items: [] }, gaps: { gaps: [] }, authenticity: { items: [] }, matches: { items: [] },
 };
+
+test('selecting a match tier filters match records and keeps their linked evidence', () => {
+  const observations = [
+    { evidence_id: 'a', observation_id: 'oa' },
+    { evidence_id: 'b', observation_id: 'ob' },
+  ];
+  const all = makeRows({ ...data, matches: { items: [
+    { tier: 'exact', values: ['****1234'], observations },
+    { tier: 'normalized', values: ['ALICE@example.test', 'alice@example.test'], observations },
+  ] } });
+  const filters = { matchTier: 'exact' };
+  assert.deepEqual(validFilters(readFilters(filterHash(filters, 'case')), all), filters);
+  const rows = filterRows(all, filters);
+  assert.deepEqual(rows.filter((row) => row.domain === 'matches').map((row) => row.label), ['****1234']);
+  assert.deepEqual(rows.filter((row) => row.domain === 'evidence').map((row) => row.id), ['a', 'b']);
+});
 
 test('money selection joins only linked records and keeps held in outstanding', () => {
   const all = makeRows(data);

@@ -1,3 +1,26 @@
+function textPdf(lines: readonly string[]) {
+  // All fixture text and PDF syntax are ASCII, so string offsets are byte offsets.
+  const text = lines.map((line) => '(' + line.replace(/[\\()]/g, '\\$&') + ') Tj T*').join('\n');
+  const stream = 'BT /F1 12 Tf 15 TL 24 270 Td\n' + text + '\nET\n';
+  const objects = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 300] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>',
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>',
+    '<< /Length ' + stream.length + ' >>\nstream\n' + stream + 'endstream',
+  ];
+  let pdf = '%PDF-1.4\n';
+  const entries = objects.map((object, index) => {
+    const offset = pdf.length;
+    pdf += (index + 1) + ' 0 obj\n' + object + '\nendobj\n';
+    return String(offset).padStart(10, '0') + ' 00000 n \n';
+  });
+  const xref = pdf.length;
+  pdf += 'xref\n0 6\n0000000000 65535 f \n' + entries.join('')
+    + 'trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n' + xref + '\n%%EOF\n';
+  return new TextEncoder().encode(pdf);
+}
+
 export const demoPurpose = 'ForensicIQ rich demo seed v1 (fictional data)';
 
 export const scenarios = [
@@ -24,6 +47,12 @@ export function makeScenario(scenario: Scenario) {
   const ip = index === 2 ? '198.51.100.12' : `203.0.113.${9 + index}`;
   const phone = `+91 9000000${100 + index}`;
   const local = '2026-03-01 10:15:00';
+  const upi = `demo-${scenario.account}@oksynthetic`;
+  const utr = `DeMo1234500${index}`;
+  const ifsc = `DEMO000000${index}`;
+  const transfer = [`UPI ID: ${upi}`, `UTR: ${utr}`, ifsc, 'INR 75000.00', phone];
+  const confirmation = [`UPI ID: ${upi}`, `UTR:  ${utr.toUpperCase()}`, ifsc.toLowerCase(),
+    'Rs. 75,000', phone.slice(4)];
   const receipt = [
     'timestamp,payer,payee,amount_inr,reference,note',
     `${local},${email},${scenario.account},75000,${reference},Synthetic payment receipt`,
@@ -53,6 +82,10 @@ export function makeScenario(scenario: Scenario) {
       { filename: 'account-events.json', mediaType: 'application/json',
         content: JSON.stringify({ fictional: true, name: scenario.name, reference, email, ip, phone,
           url: `https://${scenario.account}.example.test/activity`, timestamp: '2026-03-01T10:15:04+05:30' }) },
+      { filename: 'transfer.log', mediaType: 'text/plain', content: [reference, ...transfer].join('\n') },
+      { filename: 'transfer-confirmation.md', mediaType: 'text/markdown', content: [reference, ...confirmation].join('\n') },
+      ...(index === 1 ? [{ filename: 'transfer-advice.pdf', mediaType: 'application/pdf',
+        content: textPdf([reference, ...transfer]) }] : []),
     ],
   };
 }

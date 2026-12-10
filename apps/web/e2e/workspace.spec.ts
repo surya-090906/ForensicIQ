@@ -1,9 +1,40 @@
+import { randomUUID } from 'node:crypto';
 import { expect } from '@playwright/test';
 import {
   browserTest as test, connect, enterToken, hasStaffTokens, investigatorToken, missingStaffTokens, seedCase,
 } from './support';
 
 test.skip(!hasStaffTokens, missingStaffTokens);
+
+test('possible matches link a normalized lead to both evidence sources', async ({ page, request }) => {
+  const cases = 'http://127.0.0.1:3000/api/v1/cases';
+  const headers = { Authorization: `Bearer ${investigatorToken}` };
+  const created = await request.post(cases, {
+    headers, data: { title: `Synthetic matches ${randomUUID()}`, purpose: 'Review possible matches' },
+  });
+  expect(created.status()).toBe(201);
+  const { id } = await created.json() as { id: string };
+  const sources = new Map<string, string>();
+  for (const [filename, email] of [['transfer.txt', 'ALICE@example.test'], ['confirmation.txt', 'alice@example.test']]) {
+    const upload = await request.post(`${cases}/${id}/evidence`, {
+      headers: { ...headers, 'Content-Type': 'text/plain' },
+      params: { filename }, data: `demo-payee@oksynthetic\n${email}`,
+    });
+    expect(upload.status()).toBe(201);
+    sources.set(filename, (await upload.json() as { id: string }).id);
+  }
+
+  await connect(page, investigatorToken, `#/cases/${id}/matches`);
+  const leads = page.getByRole('list', { name: 'Possible matches', exact: true });
+  const normalized = leads.locator(':scope > li').filter({ hasText: 'ALICE@example.test' });
+  await expect(normalized.getByText('Normalized', { exact: true })).toBeVisible();
+  for (const [filename, evidenceId] of sources) {
+    await expect(normalized.getByRole('link', { name: `${filename} · line:2` }))
+      .toHaveAttribute('href', new RegExp(`^#/cases/${id}/evidence/${evidenceId}\\?observation=.+$`));
+  }
+  const upi = leads.locator(':scope > li').filter({ hasText: 'demo-payee@oksynthetic' });
+  await expect(upi.getByText('Exact', { exact: true })).toBeVisible();
+});
 
 test('investigator reviews a source-linked synthetic case', async ({ page, request }) => {
   test.setTimeout(60_000);

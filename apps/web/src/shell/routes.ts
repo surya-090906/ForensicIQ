@@ -1,4 +1,4 @@
-export const casePages = ['evidence', 'search', 'lookup', 'graph', 'timeline', 'findings', 'claims', 'gaps', 'authenticity', 'what-if', 'ledger', 'recovery', 'audit', 'manifest', 'tasks', 'requests', 'handover'] as const;
+export const casePages = ['evidence', 'search', 'lookup', 'graph', 'timeline', 'findings', 'matches', 'claims', 'gaps', 'authenticity', 'what-if', 'ledger', 'recovery', 'audit', 'manifest', 'tasks', 'requests', 'handover'] as const;
 export type CasePage = typeof casePages[number];
 export type PublicPage = 'welcome' | 'signin' | 'signup';
 

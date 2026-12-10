@@ -5,6 +5,7 @@ import { useLocale } from '../i18n/context';
 import { href, sourceHref, whatIfHref } from '../shell/routes';
 import { CaseDate, isForbidden, useLoad } from '../ui';
 import type { Load } from '../ui';
+import { EvidenceUpload } from './EvidenceUpload';
 import { CertificateDraftPanel } from './CertificateDraft';
 import type { DemoRole } from './Investigation';
 
@@ -29,6 +30,8 @@ export function EvidenceView({ token, caseId, role, setRole }: Scope & {
   const [reload, setReload] = useState(0);
   const list = useLoad((signal) => listEvidence(token, caseId, signal), [token, caseId, reload]);
   return <section className="panel">
+    {role !== 'reviewer' && (list.status === 'ready' || (reload > 0 && list.status === 'loading')) && <EvidenceUpload token={token} caseId={caseId}
+      onUploaded={() => setReload((version) => version + 1)} />}
     <EvidenceLoad result={list} retry={() => setReload(reload + 1)}>
       {(items) => items.length ? <>
         <div className="field">

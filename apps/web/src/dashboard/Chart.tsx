@@ -1,4 +1,4 @@
-﻿import { useId, useState } from 'react';
+import { useId, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useLocale } from '../i18n/context';
 import { EmptyState } from '../ui';
@@ -20,9 +20,9 @@ function sameSelection(filters: Filters, selection: Selection) {
   return filters[selection.dimension] === selection.value;
 }
 
-export function Chart({ title, note, groups, filters, onSelect, action, kind = 'bars' }: {
+export function Chart({ title, note, groups, filters, onSelect, action, showAction = false, kind = 'bars' }: {
   title: string; note?: string; groups: Group[]; filters: Filters; onSelect: (selection: Selection) => void;
-  action: ReactNode; kind?: ChartKind;
+  action: ReactNode; showAction?: boolean; kind?: ChartKind;
 }) {
   const { t, number } = useLocale();
   const id = useId();
@@ -170,6 +170,7 @@ export function Chart({ title, note, groups, filters, onSelect, action, kind = '
               {[group.label, mark.label].filter(Boolean).join(' · ')}
             </button></th><td>{mark.display}</td></tr>))}</tbody>
         </table>
+        {showAction && action}
       </>}
   </section>;
 }
