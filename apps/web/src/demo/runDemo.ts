@@ -55,7 +55,8 @@ export function runDemo(session: api.DemoSession) {
       },
       async evidence(signal) {
         for (const input of data.files) {
-          const item = await api.uploadEvidence(token, caseId, input, `rich-demo-v1-${caseId}-${input.filename}`, signal);
+          const content = typeof input.content === 'string' ? input.content : new Blob([input.content]);
+          const item = await api.uploadEvidence(token, caseId, { ...input, content }, `rich-demo-v1-${caseId}-${input.filename}`, signal);
           evidence.set(input.filename, await api.getEvidence(token, caseId, item.id, signal));
         }
         if (firstCase?.id === caseId) {

@@ -20,7 +20,27 @@ test('each fictional case has matching receipt bytes and source-backed canonical
     assert.match(json.email, /@[^@]+\.example\.test$/);
     assert.match(json.ip, /^(203\.0\.113|198\.51\.100)\.\d+$/);
     assert.equal(json.reference, data.reference);
-    for (const { content } of data.files) assert.ok(content.includes(data.reference));
+    for (const { content } of data.files) {
+      assert.ok((typeof content === 'string' ? content : new TextDecoder().decode(content)).includes(data.reference));
+    }
+    const [log, confirmation] = data.files.slice(5, 7).map(({ content }) => content.split('\n'));
+    assert.equal(log[1], confirmation[1]);
+    assert.equal(log[2].split(':')[1].trim().toUpperCase(), confirmation[2].split(':')[1].trim());
+    assert.equal(log[3].toLowerCase(), confirmation[3]);
+    assert.equal(log[4], 'INR 75000.00');
+    assert.equal(confirmation[4], 'Rs. 75,000');
+    assert.equal(log[5], '+91 ' + confirmation[5]);
+    const pdf = data.files.find(({ filename }) => filename.endsWith('.pdf'));
+    if (scenario === scenarios[0]) {
+      assert.ok(pdf.content instanceof Uint8Array && pdf.content.length < 1024);
+      const text = new TextDecoder().decode(pdf.content);
+      assert.match(text, /^%PDF-1\.4/);
+      assert.ok(text.includes(log[1]));
+      const xref = Number(/startxref\n(\d+)/.exec(text)[1]);
+      assert.equal(text.slice(xref, xref + 4), 'xref');
+    } else {
+      assert.equal(pdf, undefined);
+    }
     assert.ok(data.ledger.length >= 5 && data.ledger.length <= 8);
     assert.equal(new Set(data.ledger.map(({ ref }) => ref)).size, data.ledger.length);
     const bankRows = data.files[2].content.split('\n').slice(1);
@@ -81,4 +101,10 @@ test('demo uploads use raw evidence while transaction writes use integer minor u
   assert.equal(ledgerPath, '/api/v1/cases/case%2Fid/transactions');
   assert.equal(JSON.parse(ledger.body).amount_minor, 7500000);
   assert.equal(result.amount_minor, 7500000n);
+
+  const pdf = data.files.find(({ filename }) => filename.endsWith('.pdf'));
+  await uploadEvidence(token, 'case/id', { ...pdf, content: new Blob([pdf.content]) }, 'demo-pdf', signal);
+  const [, pdfUpload] = fetch.mock.calls[2].arguments;
+  assert.equal(pdfUpload.headers.get('Content-Type'), 'application/pdf');
+  assert.deepEqual(new Uint8Array(await pdfUpload.body.arrayBuffer()), pdf.content);
 });

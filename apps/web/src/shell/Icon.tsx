@@ -11,6 +11,7 @@ const paths: Record<ShellPage | 'menu' | 'collapse' | 'voice' | 'search' | 'clos
   lookup: 'M10 3a7 7 0 1 0 0 14 7 7 0 1 0 0-14 M15 15l6 6',
   graph: 'M4 4h5v5H4z M15 3h5v5h-5z M11 16h5v5h-5z M9 6h6 M7 9l5 7 M17 8l-3 8',
   timeline: 'M4 5h16 M4 12h12 M4 19h8 M7 3v4 M13 10v4 M9 17v4',
+  matches: 'M9 6H4v7h5 M15 11h5v7h-5 M8 12h8 M8 9h4 M12 15h4',
   findings: 'M9 3h6l1 3h4v15H4V6h4z M8 13l3 3 5-6',
   claims: 'M4 4h16v12H9l-5 4z M8 8h8 M8 12h5',
   gaps: 'M5 4h14v16H5z M8 8h8 M8 12h4 M8 16h2 M14 16h2',

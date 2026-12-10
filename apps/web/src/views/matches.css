@@ -1,0 +1,36 @@
+.match-help {
+  margin-block: 1rem;
+}
+
+.match-help summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.match-help dt {
+  font-weight: 600;
+}
+
+.match-help dd {
+  margin: 0 0 0.75rem;
+}
+
+.match-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  min-inline-size: 0;
+  margin: 0 0 1rem;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+}
+
+.match-filters button {
+  white-space: normal;
+  text-align: start;
+}
+
+.match-filters button[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent-tint);
+}

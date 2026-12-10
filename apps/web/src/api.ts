@@ -336,7 +336,7 @@ function statusMessage(status: number, path: string): string {
 }
 
 async function request<T>(
-  path: string, token: string, signal: AbortSignal, input?: object | string, method = input ? 'POST' : 'GET',
+  path: string, token: string, signal: AbortSignal, input?: object | string | Blob, method = input ? 'POST' : 'GET',
   acceptedConflict = false,
   upload?: { mediaType: string; key: string },
 ): Promise<T> {
@@ -357,7 +357,7 @@ async function request<T>(
     response = await fetch(path, {
       method,
       headers,
-      body: typeof input === 'string' ? input : input ? JSON.stringify(input) : undefined,
+      body: typeof input === 'string' || input instanceof Blob ? input : input ? JSON.stringify(input) : undefined,
       cache: 'no-store',
       redirect: 'error',
       signal,
@@ -542,6 +542,24 @@ export function getTimeline(token: string, caseId: string, signal: AbortSignal) 
   return request<CaseTimeline>(investigationPath(caseId, 'timeline'), token, signal);
 }
 
+export const matchTiers = ['exact', 'normalized', 'near'] as const;
+export type MatchTier = (typeof matchTiers)[number];
+
+export type PossibleMatch = {
+  tier: MatchTier;
+  kind: IdentifierKind;
+  reason: 'identical_raw' | 'same_normalized_value' | 'phone_same_last10'
+    | 'email_edit_distance_1' | 'upi_same_handle_other_psp' | 'ip_same_slash24'
+    | 'url_same_host' | 'transaction_id_same_ignoring_leading_zeros' | 'amount_equal_across_evidence';
+  values: string[];
+  observations: { evidence_id: string; observation_id: string; locator: string }[];
+  limitations: string;
+};
+
+export function getMatches(token: string, caseId: string, signal: AbortSignal) {
+  return request<{ items: PossibleMatch[] }>(investigationPath(caseId, 'matches'), token, signal);
+}
+
 export function getFindings(token: string, caseId: string, signal: AbortSignal) {
   return request<CaseFindings>(investigationPath(caseId, 'findings'), token, signal);
 }
@@ -679,7 +697,7 @@ export function createClaim(token: string, caseId: string, input: {
 }
 
 export function uploadEvidence(token: string, caseId: string, file: {
-  filename: string; content: string; mediaType: string;
+  filename: string; content: string | Blob; mediaType: string;
 }, key: string, signal: AbortSignal) {
   const path = investigationPath(caseId, 'evidence', new URLSearchParams({ filename: file.filename }).toString());
   return request<EvidenceRecord>(path, token, signal, file.content, 'POST', false, { mediaType: file.mediaType, key });

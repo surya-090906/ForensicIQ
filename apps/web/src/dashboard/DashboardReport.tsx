@@ -1,4 +1,4 @@
-﻿import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useLocale } from '../i18n/context';
 import type { Message, Translate } from '../i18n/messages';
@@ -17,6 +17,7 @@ const chartSpecs = [
   { key: 'money', title: 'reportMoney', page: 'recovery', note: 'reportMoneyNote', wide: true },
   { key: 'evidence', title: 'reportEvidence', page: 'evidence', kind: 'donut' },
   { key: 'findings', title: 'reportFindings', page: 'findings' },
+  { key: 'matches', title: 'matchBreakdown', page: 'matches' },
   { key: 'claims', title: 'reportClaims', page: 'claims' },
   { key: 'timeline', title: 'reportTimeline', page: 'timeline', note: 'reportTimelineNote', kind: 'timeline', wide: true },
   { key: 'tasks', title: 'reportTasks', page: 'tasks' },
@@ -24,6 +25,7 @@ const chartSpecs = [
 ] as const;
 
 const countSpecs = [
+  { title: 'matches', page: 'matches', included: () => true },
   { title: 'evidence', page: 'evidence', included: () => true },
   { title: 'reportOpenFindings', page: 'findings', included: (row: ReportRow) => row.status === 'unreviewed' },
   { title: 'reportAwaitingClaims', page: 'claims', included: (row: ReportRow) => row.status === 'draft' || row.status === 'stale' },
@@ -252,13 +254,13 @@ function Report({ data, caseId }: { data: DashboardData; caseId: string }) {
         {clearButton}
       </div>}
     </section>
-    {(data.authenticity.truncated || data.identifiers.items.length >= 500 || data.tasks.items.length >= 200) &&
+    {(data.matches.items.length >= 500 || data.authenticity.truncated || data.identifiers.items.length >= 500 || data.tasks.items.length >= 200) &&
       <p className="report-note">{t('reportLimit')}</p>}
     <Metrics rows={rows} all={all} caseId={caseId} action={action('recovery')} />
     <div className="report-charts" key={viewRevision}>
       {chartSpecs.map((spec) => <div className={'report-chart-slot' + ('wide' in spec ? ' report-wide' : '')} key={spec.key}>
         <Chart title={t(spec.title)} note={'note' in spec ? t(spec.note) : undefined}
-          kind={'kind' in spec ? spec.kind : undefined} groups={groups[spec.key]} filters={filters} onSelect={select} action={action(spec.page)} />
+          kind={'kind' in spec ? spec.kind : undefined} groups={groups[spec.key]} filters={filters} onSelect={select} action={action(spec.page)} showAction={spec.key === 'matches'} />
       </div>)}
     </div>
     <section className="panel report-records">

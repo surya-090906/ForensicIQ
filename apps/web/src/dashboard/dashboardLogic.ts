@@ -1,4 +1,4 @@
-﻿import type { RecoveryTotals } from '../api';
+import type { RecoveryTotals } from '../api';
 import type { DashboardData } from './dashboardData';
 
 export const moneyFields = {
@@ -9,12 +9,12 @@ export type MoneyField = keyof typeof moneyFields;
 export const moneyKeys = Object.keys(moneyFields) as MoneyField[];
 
 const dimensions = ['money', 'evidenceType', 'evidenceSlice', 'rule', 'review', 'finding',
-  'claim', 'month', 'task', 'identifier', 'from', 'to'] as const;
+  'claim', 'month', 'task', 'identifier', 'matchTier', 'from', 'to'] as const;
 export type Dimension = typeof dimensions[number];
 export type Filters = Partial<Record<Dimension, string>>;
 export type Selection = { dimension: Dimension; value: string };
 export type Domain = 'evidence' | 'findings' | 'claims' | 'recovery' | 'timeline' | 'tasks' |
-  'lookup' | 'requests' | 'gaps' | 'authenticity' | 'ledger';
+  'lookup' | 'requests' | 'gaps' | 'authenticity' | 'ledger' | 'matches';
 
 export type ReportRow = {
   id: string;
@@ -120,6 +120,12 @@ export function makeRows(data: DashboardData): ReportRow[] {
   ));
 
   return [...evidence, ...recovery, ...findings, ...claims, ...timeline, ...identifiers,
+    ...data.matches.items.map((item, index): ReportRow => ({
+      id: String(index), domain: 'matches', label: item.values.join(' · '), status: item.tier,
+      facets: { matchTier: [item.tier] },
+      evidence: item.observations.map(({ evidence_id }) => evidence_id),
+      observations: item.observations.map(({ observation_id }) => observation_id),
+    })),
     ...[...tasks.values()].map((item): ReportRow => {
       // Older servers omit priority. The task status supplies no priority information.
       const priority = 'priority' in item && typeof item.priority === 'string' ? item.priority : '';

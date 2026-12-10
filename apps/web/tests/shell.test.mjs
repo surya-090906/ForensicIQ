@@ -10,6 +10,7 @@ test('supported languages translate known messages and fall back per missing key
   for (const language of ['hi', 'ta', 'te', 'kn', 'ml', 'bn', 'mr']) {
     assert.equal(isLanguage(language), true);
     assert.notEqual(translator(language)('cases'), translator('en')('cases'));
+    assert.notEqual(translator(language)('matches'), translator('en')('matches'));
     assert.equal(translator(language)('invalid_citation'), translator('en')('invalid_citation'));
   }
   assert.equal(isLanguage('toString'), false);
@@ -18,6 +19,7 @@ test('supported languages translate known messages and fall back per missing key
 test('hash routes round trip case and citation IDs and reject invalid routes', () => {
   assert.deepEqual(parseHash('#/'), { page: 'home' });
   assert.deepEqual(parseHash('#/assistant'), { page: 'assistant' });
+  assert.deepEqual(parseHash(href('matches', 'abc / 1')), { page: 'matches', caseId: 'abc / 1' });
   assert.deepEqual(parseHash(href('graph', 'abc / 1')), { page: 'graph', caseId: 'abc / 1' });
   assert.deepEqual(parseHash(sourceHref('case', 'x/y', 'obs&1')), {
     page: 'evidence', caseId: 'case', evidenceId: 'x/y', observationId: 'obs&1',
