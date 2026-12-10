@@ -5,6 +5,7 @@ import { isVictimToken, listCases, normalizeToken } from './api';
 import { Locale, localeTools, useLocale } from './i18n/context';
 import { isLanguage, languages, translator } from './i18n/messages';
 import { Dialog } from './shell/Dialog';
+import { AssistantMark, ProductMark } from './shell/BrandMarks';
 import { Icon } from './shell/Icon';
 import { Navigation } from './shell/Navigation';
 import { navigationPages } from './shell/navGroups';
@@ -13,7 +14,7 @@ import { clearPreferences, preferenceKeys, readPreference, readSidebar, saveSide
 import type { Preferences } from './shell/preferences';
 import { casePages, href, parseHash, searchHref } from './shell/routes';
 import type { Page, Route } from './shell/routes';
-import { ErrorState, useLoad } from './ui';
+import { ErrorState, LoadingSkeleton, useLoad } from './ui';
 import type { DemoRole } from './views/Investigation';
 import './styles.css';
 import './shell/shell.css';
@@ -43,16 +44,18 @@ const VictimNotice = lazy(() => import('./views/VictimNotice').then((module) => 
 const VictimUpdates = lazy(() => import('./views/VictimUpdates').then((module) => ({ default: module.VictimUpdates })));
 
 const english = translator('en');
-const defaults: Preferences = { language: 'en', theme: 'system', voice: true, speech: '' };
+const defaults: Preferences = { language: 'en', theme: 'light', voice: true, speech: '' };
 
 function App() {
   const [preferences, setPreferences] = useState<Preferences>(() => {
     const language = readPreference(preferenceKeys.language);
-    const theme = readPreference(preferenceKeys.theme);
+    // Previous versions only wrote the theme when the user chose one.
+    const storedTheme = readPreference(preferenceKeys.theme);
+    const theme = themes.find((option) => option === storedTheme) ?? defaults.theme;
     const speech = readPreference(preferenceKeys.speech);
     return {
       language: isLanguage(language) ? language : defaults.language,
-      theme: theme === 'light' || theme === 'dark' ? theme : defaults.theme,
+      theme,
       voice: readPreference(preferenceKeys.voice) !== 'false',
       speech: isLanguage(speech) ? speech : defaults.speech,
     };
@@ -194,7 +197,7 @@ function Shell({ preferences, changePreference, resetPreferences }: {
     ...(credential ? [{ label: t('disconnect'), keywords: english('disconnect'), run: disconnect }] : []),
   ];
   const pickCase = <p><a href={href('cases')}>{t('pickCase')}</a></p>;
-  const loadingView = <p className="muted" role="status">{t('loading')}</p>;
+  const loadingView = <LoadingSkeleton label={t('loading')} rows={2} />;
 
   return <div className={collapsed ? 'app-shell rail-collapsed' : 'app-shell'}>
     <a className="skip-link" href="#main-content" onClick={(event) => {
@@ -212,7 +215,7 @@ function Shell({ preferences, changePreference, resetPreferences }: {
       <header className="shell-topbar">
         <button className="secondary icon-control mobile-menu" aria-label={t('navigation')} aria-expanded={drawer}
           onClick={() => setDrawer(true)}><Icon name="menu" /></button>
-        <a className="wordmark mobile-brand" href={href(victim ? 'victimNew' : 'home')}>ForensicIQ</a>
+        <a className="wordmark mobile-brand" href={href(victim ? 'victimNew' : 'home')}><ProductMark />ForensicIQ</a>
         <div className="breadcrumb">
           {selected && <><a href={href('cases', caseId)}>{selected.title}</a><span aria-hidden="true"> / </span></>}
           <span>{t(route.page)}</span>
@@ -245,7 +248,7 @@ function Shell({ preferences, changePreference, resetPreferences }: {
             onClick={() => openAssistant(true)}><Icon name="voice" /></button>}
           <button className="secondary icon-control" title={t('commands')} aria-label={t('commands')}
             aria-keyshortcuts="Control+k Meta+k" onClick={() => setPalette(true)}><Icon name="search" /></button>
-          {credential && <button className="secondary" onClick={disconnect}>{t('disconnect')}</button>}
+          {credential && <button className="secondary disconnect" onClick={disconnect}>{t('disconnect')}</button>}
         </div>
       </header>
       <main id="main-content" tabIndex={-1} ref={content}>
@@ -319,7 +322,7 @@ function Shell({ preferences, changePreference, resetPreferences }: {
         </Dialog>}
       </main>
       {!assistantRoute && !portal && <button type="button" className="ask-fab" onClick={() => openAssistant()}>
-        <Icon name="assistant" />{t('assistant')}
+        <AssistantMark />{t('assistant')}
       </button>}
     </div>
     {palette && <Palette commands={commands} close={() => setPalette(false)} />}

@@ -55,8 +55,17 @@ export function LoadingSkeleton({ label, rows }: { label: string; rows: number }
 export function EmptyState({ title, hint }: { title: string; hint?: string }) {
   return (
     <div className="panel-message empty-state" role="status">
-      <p className="muted">{title}</p>
-      {hint && <p className="empty-hint">{hint}</p>}
+      <svg className="empty-illustration" viewBox="0 0 48 48" fill="none" aria-hidden="true" focusable="false">
+        <rect width="48" height="48" rx="12" fill="var(--accent-tint)" />
+        <g stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M15 28V12h12l6 6v10M27 12v6h6M20 21h4m-4 4h8" />
+          <path d="m11 31 4-4h18l4 4v6H11v-6h9l2 2h4l2-2h9" />
+        </g>
+      </svg>
+      <div>
+        <p className="notice-title">{title}</p>
+        {hint && <p className="empty-hint">{hint}</p>}
+      </div>
     </div>
   );
 }

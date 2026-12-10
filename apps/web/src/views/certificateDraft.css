@@ -1,5 +1,6 @@
-.certificate-draft { margin-block-start: 0.75rem; overflow-wrap: anywhere; }
-.assistant-notice.draft-notices { padding-inline-start: 2rem; }
+.certificate-draft { margin-block-start: 1rem; overflow-wrap: anywhere; }
+.assistant-notice.draft-notices { padding-inline-start: 2rem; border-radius: var(--radius-panel); }
+.draft-notices li + li { margin-top: 0.5rem; }
 .certificate-print { display: none; }
 
 @page certificate-draft {

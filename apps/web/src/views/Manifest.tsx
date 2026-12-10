@@ -72,7 +72,7 @@ export function ManifestView({ token, caseId }: { token: string; caseId: string 
           <th scope="row"><a href={sourceHref(caseId, item.id)}>{item.filename}</a></th>
           <td>{number(item.size_bytes)}</td>
           <td><Hash value={item.sha256} short label={`Copy full hash for ${item.filename}`} /></td>
-          <td><span className={item.integrity === 'verified' ? 'badge' : 'badge badge-shared'}>
+          <td><span className={item.integrity === 'verified' ? 'badge badge-success' : 'badge badge-shared'}>
             {integrityLabels[item.integrity]}
           </span></td>
           <td>{number(item.custody_event_count)}</td>
