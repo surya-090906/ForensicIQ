@@ -29,8 +29,8 @@ pub(super) fn extract(mut content: &str) -> Vec<Extracted<'_>> {
                 raw,
                 normalized,
             });
-            if kind == "account_number" {
-                // A labelled account must not also be published as a phone.
+            if matches!(kind, "account_number" | "transaction_id") {
+                // A labelled account or transaction id must not also be published as a phone.
                 let end = raw.as_ptr() as usize - content.as_ptr() as usize + raw.len();
                 content = &content[end..];
                 continue;
@@ -397,6 +397,23 @@ fn normalize_url(value: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn labelled_transaction_id_is_not_also_a_phone() {
+        let json = r#"{"note":"2026-03-28T11:15:00+05:30 contact user0@example.test call +919000001000 from 203.0.113.10 see https://pay0.example.test/u/0 UTR: 4096000000","time":"2026-03-28T11:15:00+05:30"}"#;
+        let found = extract(json);
+        let phones: Vec<_> = found
+            .iter()
+            .filter(|item| item.kind == "phone")
+            .map(|item| item.normalized.as_str())
+            .collect();
+        assert_eq!(phones, vec!["+919000001000"]);
+        assert!(
+            found
+                .iter()
+                .any(|item| item.kind == "transaction_id" && item.normalized == "4096000000")
+        );
+    }
 
     #[test]
     fn extracts_and_normalizes_each_kind() {
