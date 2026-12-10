@@ -22,3 +22,45 @@ What to point out:
    offset unknown, and are listed after known times.
 4. Cite an observation in a claim, correct it, and see the claim go stale; the
    reviewer cannot approve until it is revalidated.
+
+## Rich demo seed
+
+With the local API running, set `FORENSICIQ_INVESTIGATOR_TOKEN` and
+`FORENSICIQ_REVIEWER_TOKEN` to match its configuration. Set
+`FORENSICIQ_VICTIM_TOKEN` if the API has the victim portal enabled. From the
+worktree root, run this in Windows PowerShell 5.1 or later.
+
+```powershell
+.\scripts\seed-rich.ps1 -Base http://127.0.0.1:3000
+```
+
+Open **Synthetic duplicate receipt (rich demo)** using the printed case ID.
+The seed uploads all four fixtures and adds five claims, five canonical
+transactions, five tasks, and two fictional institution requests.
+
+- The receipt pair appears as one debit with two source links. Try excluding
+  the copy in What-if to see how the hypothetical exclusion affects those
+  links. The manifest verifies the four originals, and Authenticity shows
+  unresolved checks.
+- The receipt correction makes two claims stale. The seed revalidates the
+  payment claim and leaves the claim about the receipt time stale. Open
+  Handover to see the stale claim and an overdue task. The task API stores
+  priority labels in the task detail.
+- Recovery shows a confirmed refund and an active hold. The held amount
+  remains outstanding. The ledger also includes debit entries with no
+  recovery allocations.
+- When configured, the victim account submits a separate synthetic complaint
+  visible in the victim portal and staff inbox. Opening a complaint as a case
+  would create a separate case with a fixed title.
+
+New cases start with investigator membership. The API has no reviewer
+assignment endpoint. If the reviewer already has access to the seed case,
+the script approves two claims and advances both requests through the local
+`mock-send` transition. Otherwise the revalidated claim stays draft and the
+requests stay pending approval. Rerun after reviewer membership is configured
+in your local demo deployment.
+
+Rerunning resumes the same seed case. Evidence uploads reuse idempotency keys,
+and the script checks saved records and allocations before repeating writes.
+Run serially against the same demo data. On failure it prints the step, the
+HTTP response body if present, and the case ID if known, then exits with code 1.
